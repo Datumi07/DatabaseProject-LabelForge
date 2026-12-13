@@ -99,17 +99,17 @@ The team will produce an MDM Crow’s Foot ERD, a relational schema with primary
 - Ngô Văn Thắng
 - Nguyễn Đình Nam Khánh
 
-Individual roles will be agreed upon once the project schedule is confirmed.
+The team will document individual responsibilities in the design document due on 25 December 2026.
 
-## Project Timeline
+## Project Timeline & Deadlines
 
-The following three-week plan is provisional. The team will adjust it to the confirmed course schedule.
-
-| Period | Planned activities | Milestone |
-| --- | --- | --- |
-| Registration · 13 December 2026 | Select the topic, register the team and publish the proposal on GitHub. | Public repository and README |
-| Week 1 | Define business rules, model relationships using MDM Crow’s Foot notation, normalize the schema to 3NF and prepare sample data. | ERD, data dictionary and working MySQL schema |
-| Week 2 | Implement project access, task assignment, independent submissions and review decisions. Test duplicate and simultaneous submissions. | Working annotation and review workflow |
-| Week 3 | Integrate quality audits, reference tasks, versioned CSV exports and reports. Benchmark the review queue and test release reproducibility. | Tested application, documentation and live demo |
+| Dates (2026) | Activity or deliverable |
+| --- | --- |
+| 7–13 December | Register the team, select the project topic and publish the proposal on GitHub. |
+| 14–18 December | Review other teams’ proposals and provide peer feedback. |
+| 19–27 December | Design and implement the database, test the annotation and review workflows, and prepare the final submission and presentation. |
+| **25 December** | **Design document due** — include the ERD, SQL data definition language (DDL) statements and division of tasks. |
+| **27 December** | **Final submission and presentation slides due.** |
+| **28 December** | **Final presentation and Q&A.** |
 
 **Demo goal.** Publish V1, correct a shared labeling error and publish V2. Show that the comparison identifies the corrected image and that exporting V1 again produces the original CSV checksum.
