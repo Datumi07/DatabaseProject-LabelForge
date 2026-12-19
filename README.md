@@ -148,30 +148,47 @@ The comparison example assumes versions 1 and 2 exist. Results are ordered by im
 
 The CSV header is `dataset_id,image_no,image_sha256,revision_no,label`. The serializer sorts numerically by image number, writes UTF-8 without a BOM, terminates every record with LF and always quotes the label, doubling internal quotes. Image digests use lowercase hex. The backend stores the SHA-256 of the complete byte sequence as 32 bytes and verifies it before returning a download. [Full CSV contract](docs/erd-and-relational-schema.md#4-corrections-and-publication-across-tables)
 
-## Run locally
+## Run the release tests
 
-Use MySQL 8.0.30+ with InnoDB and strict SQL mode, and Python 3.10+. From the repository root, open the MySQL client and load the schema once into an empty database.
+The [release tests](tests/test_releases.py) use synthetic records and image checksums. You can run the entire suite without downloading traffic sign photos. For the optional demo dataset, see the [data notes](data/README.md).
+
+| Function in [backend/releases.py](backend/releases.py) | What the tests check |
+| --- | --- |
+| `serialize_csv()` | Exact output bytes for empty releases, numeric ordering, Vietnamese text, quotes and line breaks |
+| `publish_version()` | Manager access, concurrent version allocation, exclusion of open corrections and rollback after failure |
+| `export_version()` | Reproducing an earlier release after a correction and detecting a checksum mismatch |
+| `compare_versions()` | Added, removed and changed images, including decision sources and label renames |
+
+### CSV test
+
+From the repository root, run the following command with Python 3.10+. With `LF_TEST_HOST` unset, one CSV test runs using the standard library and ten MySQL tests are skipped.
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+### Full suite
+
+Use MySQL 8.0.30+ with InnoDB and strict SQL mode. Set `LF_TEST_PASSWORD` through the environment and adjust the connection settings below. The test account needs permission to create and drop a randomly named `lf_test_*` database, install the schema and run the tests. The suite loads [schema.sql](database/schema.sql), creates sample records, and drops its temporary database on completion.
+
+```powershell
+python -m pip install mysql-connector-python==9.4.0
+$env:LF_TEST_HOST = "127.0.0.1"
+$env:LF_TEST_PORT = "3306"
+$env:LF_TEST_USER = "labelforge_test"
+python -m unittest discover -s tests -v
+```
+
+The integration tests also exercise database constraints directly, including cross-project label rejection, assignment cancellation and protection against image number reuse.
+
+## Set up a local project database
+
+For a persistent database, open the MySQL client from the repository root and load the schema once into an empty database.
 
 ```sql
 CREATE DATABASE labelforge CHARACTER SET utf8mb4;
 USE labelforge;
 SOURCE database/schema.sql
-```
-
-Install the connector and run the byte-level CSV test. The integration suite runs when `LF_TEST_HOST` is set.
-
-```powershell
-python -m pip install mysql-connector-python==9.4.0
-python -m unittest discover -s tests -v
-```
-
-For the MySQL tests, supply `LF_TEST_PASSWORD` through the environment and set the connection details below. The test account needs permission to create and drop a randomly named `lf_test_*` database and install its tables, view, routines and triggers. Tests load the DDL themselves and remove their database on completion.
-
-```powershell
-$env:LF_TEST_HOST = "127.0.0.1"
-$env:LF_TEST_PORT = "3306"
-$env:LF_TEST_USER = "labelforge_test"
-python -m unittest discover -s tests -v
 ```
 
 ## Tech stack
