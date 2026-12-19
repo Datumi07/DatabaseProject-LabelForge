@@ -16,7 +16,9 @@ ROOT = Path(__file__).resolve().parent
 
 def fetch(name):
     path = ROOT / "raw" / name
-    if path.is_file() and path.stat().st_size:
+    # Empty YOLO files are valid for images with no annotated objects.
+    is_label = name.startswith("labels/") and name.endswith(".txt")
+    if path.is_file() and (path.stat().st_size or is_label):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".part")
@@ -32,7 +34,7 @@ def fetch(name):
                     image.load()
             else:
                 text = tmp.read_text(encoding="utf-8-sig")
-                if "<html" in text.lower() or not text.strip():
+                if text.lstrip().startswith("<") or (not is_label and not text.strip()):
                     raise ValueError("Unexpected response")
             tmp.replace(path)
             return
