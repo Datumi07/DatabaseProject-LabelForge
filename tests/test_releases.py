@@ -1,0 +1,254 @@
+"""Run with unittest discovery. Set LF_TEST_HOST to enable isolated MySQL tests."""
+
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+from backend.releases import Change, Decision, compare_versions, export_version, publish_version, serialize_csv
+
+
+class CsvTests(unittest.TestCase):
+    def test_exact_bytes(self):
+        rows = [
+            (10, bytes(32), 1, 'Biển, "A"\r\nB'),
+            (2, bytes.fromhex("af" * 32), 3, " No parking "),
+        ]
+        header = b"dataset_id,image_no,image_sha256,revision_no,label\n"
+        self.assertEqual(serialize_csv(7, []), header)
+        expected = (
+            header
+            + b"7,2," + b"af" * 32 + b',3," No parking "\n'
+            + b"7,10," + b"00" * 32 + ',1,"Biển, ""A""\r\nB"\n'.encode()
+        )
+        self.assertEqual(serialize_csv(7, rows), expected)
+
+
+@unittest.skipUnless(os.getenv("LF_TEST_HOST"), "Set LF_TEST_HOST to run MySQL integration tests")
+class DatabaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import mysql.connector
+
+        cls.driver = mysql.connector
+        cls.config = dict(
+            host=os.environ["LF_TEST_HOST"],
+            port=int(os.getenv("LF_TEST_PORT", "3306")),
+            user=os.environ["LF_TEST_USER"],
+            password=os.getenv("LF_TEST_PASSWORD", ""),
+            charset="utf8mb4",
+            autocommit=True,
+        )
+        cls.db = cls.driver.connect(**cls.config)
+        cls.addClassCleanup(cls.db.close)
+        cls.cursor = cls.db.cursor()
+        cls.addClassCleanup(cls.cursor.close)
+        database = "lf_test_" + uuid4().hex
+        cls.cursor.execute(f"CREATE DATABASE {database}")
+        cls.addClassCleanup(cls.cursor.execute, f"DROP DATABASE {database}")
+        cls.config["database"] = database
+        cls.db.database = database
+        schema = Path(__file__).resolve().parents[1] / "database" / "schema.sql"
+        cls.cursor.execute(schema.read_text(encoding="utf-8"))
+        while cls.cursor.nextset():
+            pass
+        cls.cursor.execute("""
+            INSERT INTO AppUser (email,password_hash) VALUES
+            ('manager@example.com','x'),('a@example.com','x'),('b@example.com','x'),('review@example.com','x')
+        """)
+        cls.cursor.execute("INSERT INTO Project (name,audit_rate) VALUES ('A',0),('B',0)")
+        cls.cursor.execute("""
+            INSERT INTO ProjectMember VALUES
+            (1,1,'MANAGER'),(1,2,'ANNOTATOR'),(1,3,'ANNOTATOR'),(1,4,'REVIEWER')
+        """)
+        cls.cursor.execute("""
+            INSERT INTO Label (project_id,label_name) VALUES
+            (1,'No parking'),(2,'No parking'),(1,'No stopping')
+        """)
+
+    def setUp(self):
+        self.cursor.execute("INSERT INTO Dataset (project_id,name) VALUES (1,'Signs')")
+        self.dataset = self.cursor.lastrowid
+        self.add_image()
+
+    def add_image(self):
+        self.cursor.execute(
+            "INSERT INTO Image (dataset_id,file_path,file_sha256) VALUES (%s,'sign.png',%s)",
+            (self.dataset, bytes(range(32))),
+        )
+
+    def assign(self):
+        self.cursor.execute("""
+            INSERT INTO Assignment (dataset_id,image_no,slot_no,annotator_id,assigned_by)
+            VALUES (%s,1,1,2,1),(%s,1,2,3,1)
+        """, (self.dataset, self.dataset))
+        self.cursor.execute(
+            "SELECT assignment_id FROM Assignment WHERE dataset_id=%s ORDER BY slot_no",
+            (self.dataset,),
+        )
+        return self.cursor.fetchall()
+
+    def approve(self):
+        self.cursor.executemany(
+            "INSERT INTO Annotation (assignment_id,label_id) VALUES (%s,1)", self.assign()
+        )
+        self.cursor.execute(
+            "INSERT INTO LabelRevision (dataset_id,image_no,label_id) VALUES (%s,1,1)",
+            (self.dataset,),
+        )
+
+    def open_case(self, case_type):
+        self.cursor.execute("""
+            INSERT INTO ReviewCase (dataset_id,image_no,case_type) VALUES (%s,1,%s)
+        """, (self.dataset, case_type))
+
+    def resolve(self, label_id):
+        self.cursor.execute("""
+            UPDATE ReviewCase SET reviewer_id=4,resolved_at=UTC_TIMESTAMP(6),decision_reason='Verified sign'
+            WHERE dataset_id=%s AND image_no=1 AND case_no=1
+        """, (self.dataset,))
+        self.cursor.execute("""
+            INSERT INTO LabelRevision (dataset_id,image_no,label_id,case_no) VALUES (%s,1,%s,1)
+        """, (self.dataset, label_id))
+
+    def test_cross_project_reference(self):
+        with self.assertRaisesRegex(self.driver.Error, "active label in the dataset project"):
+            self.cursor.execute("INSERT INTO ReferenceItem VALUES (%s,1,2)", (self.dataset,))
+        self.cursor.execute("INSERT INTO ReferenceItem VALUES (%s,1,1)", (self.dataset,))
+
+    def test_cross_project_annotation(self):
+        assignment = self.assign()[0]
+        with self.assertRaisesRegex(self.driver.Error, "active label in the dataset project"):
+            self.cursor.execute("INSERT INTO Annotation (assignment_id,label_id) VALUES (%s,2)", assignment)
+        self.cursor.execute("INSERT INTO Annotation (assignment_id,label_id) VALUES (%s,1)", assignment)
+
+    def test_cross_project_approval(self):
+        with self.assertRaisesRegex(self.driver.Error, "active label in the dataset project"):
+            self.cursor.execute(
+                "INSERT INTO LabelRevision (dataset_id,image_no,label_id) VALUES (%s,1,2)",
+                (self.dataset,),
+            )
+        self.approve()
+        with self.assertRaisesRegex(self.driver.Error, "owner"):
+            self.cursor.execute("UPDATE Label SET project_id=2 WHERE label_id=1")
+        with self.assertRaisesRegex(self.driver.Error, "owner"):
+            self.cursor.execute("UPDATE Dataset SET project_id=2 WHERE dataset_id=%s", (self.dataset,))
+
+    def test_cross_project_review_rolls_back(self):
+        self.approve()
+        self.open_case("CORRECTION")
+        self.db.start_transaction()
+        try:
+            with self.assertRaisesRegex(self.driver.Error, "active label in the dataset project"):
+                self.resolve(2)
+        finally:
+            self.db.rollback()
+        version = publish_version(self.db, self.dataset, 1)
+        self.assertEqual(export_version(self.db, self.dataset, version, 1), serialize_csv(self.dataset, []))
+        self.resolve(3)
+
+    def test_audit_and_catalog_rename(self):
+        self.cursor.executemany(
+            "INSERT INTO Annotation (assignment_id,label_id) VALUES (%s,1)", self.assign()
+        )
+        self.open_case("AUDIT")
+        self.resolve(1)
+        first = publish_version(self.db, self.dataset, 1)
+        renamed = 'Biển, "A"\r\nB'
+        self.cursor.execute("UPDATE Label SET label_name=%s WHERE label_id=1", (renamed,))
+        try:
+            second = publish_version(self.db, self.dataset, 1)
+        finally:
+            self.cursor.execute("UPDATE Label SET label_name='No parking' WHERE label_id=1")
+        self.assertEqual(compare_versions(self.db, self.dataset, first, second, 1), [
+            Change(1, "CHANGED", Decision(1, "No parking", "AUDIT"), Decision(1, renamed, "AUDIT"))
+        ])
+        self.assertIn(',1,"Biển, ""A""\r\nB"\n'.encode(), export_version(self.db, self.dataset, second, 1))
+
+    def test_local_number_survives_deletion(self):
+        self.cursor.execute("DELETE FROM Image WHERE dataset_id=%s", (self.dataset,))
+        self.add_image()
+        self.cursor.execute("SELECT image_no FROM Image WHERE dataset_id=%s", (self.dataset,))
+        self.assertEqual(self.cursor.fetchall(), [(2,)])
+        with self.assertRaisesRegex(self.driver.Error, "Omit image_no"):
+            self.cursor.execute(
+                "INSERT INTO Image VALUES (%s,1,'other',%s,0,0)", (self.dataset, bytes(32))
+            )
+
+    def test_reassignment_and_dispute(self):
+        old, retained = self.assign()
+        cancel = """
+            UPDATE Assignment SET cancelled_at=UTC_TIMESTAMP(6),cancelled_by=1,cancel_reason='Unavailable'
+            WHERE assignment_id=%s
+        """
+        submit = "INSERT INTO Annotation (assignment_id,label_id) VALUES (%s,%s)"
+        self.cursor.execute(submit, (*retained, 1))
+        with self.assertRaisesRegex(self.driver.Error, "pending assignment"):
+            self.cursor.execute(cancel, retained)
+        self.cursor.execute(cancel, old)
+        with self.assertRaisesRegex(self.driver.Error, "live assignment"):
+            self.cursor.execute(submit, (*old, 1))
+        self.cursor.execute("""
+            INSERT INTO Assignment (dataset_id,image_no,slot_no,annotator_id,assigned_by)
+            VALUES (%s,1,1,2,1)
+        """, (self.dataset,))
+        self.cursor.execute(submit, (self.cursor.lastrowid, 3))
+        self.open_case("DISPUTE")
+        self.resolve(3)
+        version = publish_version(self.db, self.dataset, 1)
+        self.cursor.execute("""
+            SELECT decision_source FROM PublishedDecision WHERE dataset_id=%s AND version_no=%s
+        """, (self.dataset, version))
+        self.assertEqual(self.cursor.fetchall(), [("DISPUTE",)])
+
+    def test_publish_compare_and_reexport(self):
+        self.approve()
+        first = publish_version(self.db, self.dataset, 1)
+        original = export_version(self.db, self.dataset, first, 1)
+        self.assertIn(b',1,"No parking"\n', original)
+        self.cursor.execute("SELECT csv_sha256 FROM DatasetVersion WHERE dataset_id=%s", (self.dataset,))
+        self.assertEqual(self.cursor.fetchall(), [(sha256(original).digest(),)])
+        self.open_case("CORRECTION")
+        self.resolve(3)
+        second = publish_version(self.db, self.dataset, 1)
+        self.assertEqual((first, second), (1, 2))
+        self.assertEqual(compare_versions(self.db, self.dataset, first, second, 1), [
+            Change(1, "CHANGED", Decision(1, "No parking", "AUTOMATIC"),
+                   Decision(2, "No stopping", "CORRECTION"))
+        ])
+        self.assertEqual(export_version(self.db, self.dataset, first, 1), original)
+        with self.assertRaisesRegex(self.driver.Error, "unsealed"):
+            self.cursor.execute("INSERT INTO VersionItem VALUES (%s,1,1,2,'edit')", (self.dataset,))
+        with self.assertRaisesRegex(self.driver.Error, "forbids"):
+            self.cursor.execute("DELETE FROM VersionItem WHERE dataset_id=%s", (self.dataset,))
+        with patch("backend.releases.serialize_csv", return_value=b"changed"):
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                export_version(self.db, self.dataset, first, 1)
+
+    def test_concurrent_publication(self):
+        def publish():
+            with self.driver.connect(**self.config) as connection:
+                return publish_version(connection, self.dataset, 1)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            versions = [pool.submit(publish) for _ in range(2)]
+            self.assertEqual(sorted(task.result() for task in versions), [1, 2])
+
+    def test_atomic_publication(self):
+        with self.assertRaises(PermissionError):
+            publish_version(self.db, self.dataset, 2)
+        with patch("backend.releases.serialize_csv", side_effect=ValueError("encoding failed")):
+            with self.assertRaisesRegex(ValueError, "encoding failed"):
+                publish_version(self.db, self.dataset, 1)
+        self.cursor.execute("SELECT * FROM DatasetVersion WHERE dataset_id=%s", (self.dataset,))
+        self.assertEqual(self.cursor.fetchall(), [])
+        empty = publish_version(self.db, self.dataset, 1)
+        self.approve()
+        full = publish_version(self.db, self.dataset, 1)
+        added = compare_versions(self.db, self.dataset, empty, full, 1)
+        removed = compare_versions(self.db, self.dataset, full, empty, 1)
+        self.assertEqual(added, [Change(1, "ADDED", None, Decision(1, "No parking", "AUTOMATIC"))])
+        self.assertEqual(removed, [Change(1, "REMOVED", added[0].after, None)])

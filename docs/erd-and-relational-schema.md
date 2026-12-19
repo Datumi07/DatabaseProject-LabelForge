@@ -1,6 +1,6 @@
 # LabelForge · ERD and relational schema
 
-**Design target:** MySQL 8.0.16+ with InnoDB. The unit of work is one image in one dataset. Two annotators submit independently, a decision approves a label, and a release identifies the exact decision it exported. This design maps the proposal's 14 entities to 14 relations.
+**Design target:** MySQL 8.0.30+ with InnoDB. The unit of work is one image in one dataset. Two annotators submit independently, a decision approves a label, and a release identifies the exact decision it exported. This design maps the proposal's 14 entities to 14 relations.
 
 ## 1. Entity relationships
 
@@ -37,7 +37,7 @@ erDiagram
 
 ## 2. Relational schemas
 
-The boxes below give the columns in each relation. Repeated entities at the edges connect the panels. Multiple `PK` fields form one composite primary key in the order shown. The FK map gives the exact grouping for composite references. `UK` in a field comment names a composite unique constraint.
+The [executable DDL](../database/schema.sql) implements the physical schema. The boxes below give the columns in each relation. Repeated entities at the edges connect the panels. Multiple `PK` fields form one composite primary key in the order shown. The FK map gives the exact grouping for composite references. `UK` in a field comment names a composite unique constraint.
 
 | Diagram type | MySQL declaration |
 | --- | --- |
@@ -79,6 +79,8 @@ erDiagram
         id project_id FK
         v160 name
         v16 status
+        seq last_image_no
+        seq last_version_no
     }
     Label {
         id label_id PK
@@ -91,6 +93,8 @@ erDiagram
         seq image_no PK
         v1024 file_path
         digest file_sha256
+        seq last_case_no
+        seq last_revision_no
     }
 ```
 
@@ -180,6 +184,30 @@ erDiagram
     }
 ```
 
+### Local number allocation
+
+| New record | Parent key to lock | Counter to read after a single insert |
+| --- | --- | --- |
+| Image | Dataset `(dataset_id)` | `last_image_no` |
+| DatasetVersion | Dataset `(dataset_id)` | `last_version_no` |
+| ReviewCase | Image `(dataset_id,image_no)` | `last_case_no` |
+| LabelRevision | Image `(dataset_id,image_no)` | `last_revision_no` |
+
+1. Begin a transaction. For workflows that check current state, lock the owner with `SELECT … FOR UPDATE` before those checks. Insert the child with the owner key and omit its new local number. Zero is the default input sentinel. Explicit nonzero values are rejected.
+2. A `BEFORE INSERT` trigger increments the parent's unsigned counter. The update locks that parent through commit. The trigger copies the counter into the new PK. Allocation starts at 1 and fails at exhaustion. An update trigger blocks decreases. Keep direct counter writes and explicit global IDs out of application grants.
+3. For a single insert, retrieve the assigned number from that parent's counter with a locking read on the same connection before commit. Return it to a caller only after a successful commit. A rollback cancels both writes. Numbers observed inside an aborted transaction are provisional.
+4. Deletion never decrements the counter. For example, after deleting unused image 42 from dataset 7, the next image is 43 even if 41 is now the highest surviving row. Another dataset can independently issue 42. Preserve the counters when backing up or restoring data.
+
+```sql
+START TRANSACTION;
+INSERT INTO Image (dataset_id, file_path, file_sha256)
+VALUES (7, 'sign.png', UNHEX(SHA2('example file contents', 256)));
+SELECT last_image_no FROM Dataset WHERE dataset_id = 7 FOR UPDATE;
+COMMIT;
+```
+
+The example assumes dataset 7 exists. Registration supplies the digest of the actual source bytes. Global surrogate IDs use MySQL `AUTO_INCREMENT`.
+
 ### Foreign key map
 
 Column names carry through to the parent unless the target columns are shown explicitly. Each tuple below is **one** FK. For example, both references from `VersionItem` use the very same `dataset_id` column.
@@ -204,7 +232,7 @@ The following checks supplement the PKs, FKs and nullability in the diagrams. In
 
 | Relation | Constraint |
 | --- | --- |
-| AppUser, Label | `UNIQUE(email)` on AppUser and `UNIQUE(project_id, label_name)` on Label. Use a documented case-insensitive collation for these keys. Each flag has `CHECK (flag_column IN (0,1))`. |
+| AppUser, Label | `UNIQUE(email)` on AppUser and `UNIQUE(project_id, label_name)` on Label. Both use `utf8mb4_0900_as_ci` (accent-sensitive and case-insensitive). Each flag has `CHECK (flag_column IN (0,1))`. |
 | Project, Dataset, ProjectMember | Each status is in `('ACTIVE','ARCHIVED')`. Project has `CHECK (audit_rate BETWEEN 0 AND 1)`. Membership role is in `('MANAGER','ANNOTATOR','REVIEWER')`. |
 | Image, ReviewCase, LabelRevision, DatasetVersion | Each locally allocated number is positive in its defining table. Catalog names, label text and image paths must have positive trimmed length. |
 | Assignment | `CHECK (slot_no IN (1,2))`. Either all three cancellation fields are NULL, or all are present with `cancelled_at >= assigned_at` and a nonblank reason. |
@@ -217,7 +245,9 @@ The markers are physical index helpers generated from the row. MySQL permits mul
 
 ## 3. Business rules and enforcement
 
-Grant the application account `EXECUTE` on the workflow routines and reads through scoped views or routines. Base-table writes, DDL and trigger management belong to separate database accounts. The API supplies the authenticated actor through a trusted connection. Each routine checks active membership and role, and rolls back the whole transaction on error. Serialize competing image operations with a locking read on the same `Image` row **before** checking current assignments, submissions, cases or revisions. Use current locking reads for these checks and hold locks through commit.
+The matrix includes planned workflow routines. The DDL supplies constraints, integrity triggers, `require_project_label`, `sp_begin_version` and `PublishedDecision`. The [release backend](../backend/releases.py) owns publication, download and comparison transactions. Its trusted connection needs SELECT on release inputs and published data, EXECUTE on `sp_begin_version`, INSERT on VersionItem and UPDATE on the two DatasetVersion seal fields. The definer procedure checks manager access, locks the dataset, inserts the unsealed header and returns its number within the caller's transaction. Use separate accounts for schema administration and the planned workflow routines.
+
+The API supplies the authenticated actor through a trusted connection. Each workflow must check active membership and role and roll back the whole transaction on error. Serialize competing image operations with a locking read on the same `Image` row **before** checking current assignments, submissions, cases or revisions. Use current locking reads for these checks and hold locks through commit.
 
 | Rule | Constraint | Stored procedure or trigger |
 | --- | --- | --- |
@@ -227,12 +257,14 @@ Grant the application account `EXECUTE` on the workflow routines and reads throu
 | BR04 · Routing | One open case per image. Revision PK prevents duplicate revision numbers. | In the same submission transaction, compare only the two occupied slots' annotations. With both present, create one dispute on a mismatch, sample a match once at the project audit rate, or append automatic revision 1. A repeated submission fails its assignment PK before routing again. |
 | BR05 · Review | Open-case uniqueness, complete resolution fields and reason check. | `sp_resolve_review` locks the image and open case, verifies an eligible reviewer, excludes both submitting annotators and checks the chosen label is active in this project. Close the case and insert its revision together. A closed case is final. |
 | BR06 · Correction | Composite case FK guarantees the case and revision belong to the same image. Unique case FK permits one result. | `sp_reopen_review` requires an existing approval, records the actor and reason, and opens a new correction case. Resolution appends the next revision under the image lock. Triggers reject updates and deletes on annotations and revisions. |
-| BR07 · Publication | Version-item PK admits an image once. Its two composite FKs bind the release, image and revision to the same dataset. | `sp_publish_version` checks manager access, selects eligible images and their latest revisions from one snapshot, inserts the items, and seals the version in one transaction. |
+| BR07 · Publication | Version-item PK admits an image once. Its two composite FKs bind the release, image and revision to the same dataset. | Python `publish_version` checks manager access, selects eligible images and their latest revisions from one snapshot, inserts the items, and seals the version in one transaction. |
 | BR08 · History | Restrictive FKs retain parents. Header timestamp and checksum must occur together. | Triggers enforce the seal on version headers and items. Export uses frozen label text, the immutable image digest and a fixed byte format. |
 
 **Assignment example.** Image `(7,42)` starts with Ada in slot 1 and Bao in slot 2. Bao submits. The manager cancels Ada's pending assignment and assigns Chi to slot 1. Ada's row retains its original ID, slot, actor and cancellation reason. Bao's submission still counts. Chi's submission routes the image exactly once. Reject a late submission from Ada and any attempt to assign Bao to slot 1. If Chi cannot be assigned, the combined reassignment rolls back, including Ada's cancellation.
 
-Assignment triggers allow only the one-time transition from pending to cancelled, verify the assignment has no annotation under the image lock, and reject deletes. Log assignment, cancellation, reassignment, review and approval events with their actor and image key in the same transaction. A reassignment event identifies both assignment IDs. Derive image workflow status in a view from occupied slots, annotations, open cases and revisions. Record workflow transitions in the audit log from the routines that cause them. Membership triggers log grants, role changes and revocations. AuditLog triggers reject updates and deletes.
+The label validator locks the dataset and active label and checks their project IDs on every annotation, revision and reference insert. The dataset and label guards prevent moving these records across projects. Reference rows are immutable once registered.
+
+Assignment triggers allow only the one-time transition from pending to cancelled, verify the assignment has no annotation under the image lock, and reject deletes. Log assignment, cancellation, reassignment, review and approval events with their actor and image key in the same transaction. A reassignment event identifies both assignment IDs. Derive image workflow status in a view from occupied slots, annotations, open cases and revisions. Record workflow transitions in the audit log from the routines that cause them. Planned membership triggers will log grants, role changes and revocations. AuditLog triggers reject updates and deletes.
 
 ## 4. Corrections and publication across tables
 
@@ -242,14 +274,16 @@ Assignment triggers allow only the one-time transition from pending to cancelled
 
 **Publication transaction.**
 
-1. Use InnoDB `REPEATABLE READ`. Lock the dataset row before allocating the next version number. After acquiring that lock, establish the first consistent read for eligibility. The publisher must use the same snapshot for all source reads, including catalog label text. Use ordinary consistent SELECTs to fetch the candidates, then insert their captured values. [MySQL consistent reads](https://dev.mysql.com/doc/refman/8.0/en/innodb-consistent-read.html)
+1. Use InnoDB `REPEATABLE READ`. Call `sp_begin_version` to lock the dataset, check manager access and allocate the unsealed version header. After acquiring that lock, establish the first consistent read for eligibility. The publisher must use the same snapshot for all source reads, including catalog label text. Use ordinary consistent SELECTs to fetch the candidates, then insert their captured values. [MySQL consistent reads](https://dev.mysql.com/doc/refman/8.0/en/innodb-consistent-read.html)
 2. Select images in this dataset with two uncancelled submitted slots, at least one approved revision, no open review or correction, and no reference row. Take the greatest `revision_no` per eligible image. Reference status and its project-valid answer are established before assignment. The reference answer is hidden from annotators.
-3. Insert an unsealed version header, then one item per selected image. The item freezes the label spelling seen at publication. The image key permanently identifies the same source bytes. Registration fixes `Image.file_sha256`, an image trigger rejects attempts to change it, and replacement bytes require a new image number. This lets every item reference the immutable checksum without duplicating it across releases.
+3. Insert one item per selected image under that header. The item freezes the label spelling seen at publication. The image key permanently identifies the same source bytes. Registration fixes `Image.file_sha256`, an image trigger rejects attempts to change it, and replacement bytes require a new image number. This lets every item reference the immutable checksum without duplicating it across releases.
 4. Serialize the captured rows using the CSV contract below. Store the digest and publication timestamp together as the single allowed header update, then commit. A failure rolls back header and items. Export and comparison accept only sealed versions.
 
-**Seal enforcement.** A header insert trigger requires both seal fields to start NULL. A header update trigger accepts only NULL → populated for both fields, preserving every other column. A header delete trigger rejects deletion of a sealed version. An item insert trigger locks its parent header and rejects a sealed parent. Item update and delete triggers always reject the operation. Assembly uses inserts only, and a failed assembly rolls back. These guards cover late inserts, edits, moving an item to another release, removal and reopening. Restrictive FKs prevent cascade paths around the triggers. [MySQL trigger syntax](https://dev.mysql.com/doc/refman/8.0/en/trigger-syntax.html)
+**Seal enforcement.** A header insert trigger requires both seal fields to start NULL. A header update trigger accepts only NULL → populated for both fields, preserving every other column. A header delete trigger rejects all deletes. An item insert trigger locks its parent header and rejects a sealed parent. Item update and delete triggers always reject the operation. Assembly uses inserts only, and a failed assembly rolls back. These guards cover late inserts, edits, moving an item to another release, removal and reopening. Restrictive FKs prevent cascade paths around the triggers. [MySQL trigger syntax](https://dev.mysql.com/doc/refman/8.0/en/trigger-syntax.html)
 
-**CSV contract.** Encode UTF-8 without BOM, use LF after every row including the last, and emit the literal header `dataset_id,image_no,image_sha256,revision_no,label`. Sort numerically by `image_no` within the requested dataset version. Write numbers in unsigned decimal without padding and digests in lowercase hexadecimal. Always enclose label text in double quotes, double each embedded quote, and preserve the stored text exactly. Export reads `VersionItem` and its immutable image digest. Compare releases of the same dataset by image number and report additions, removals and changes to revision or exported text.
+**CSV contract.** Encode UTF-8 without BOM, use LF after every row including the last, and emit the literal header `dataset_id,image_no,image_sha256,revision_no,label`. Sort numerically by `image_no` within the requested dataset version. Write numbers in unsigned decimal without padding and digests in lowercase hexadecimal. Always enclose label text in double quotes, double each embedded quote, and preserve the stored text exactly. Export reads `VersionItem` and its immutable image digest. An empty release contains the header and LF. Store the SHA-256 of the exact serialized bytes in `csv_sha256`. On download, recompute it using the same serializer and fail on any mismatch.
+
+**Decision source.** The `PublishedDecision` view joins the item's exact revision to its resolved case on all three key columns. A NULL case yields `AUTOMATIC`. Otherwise the case type yields `DISPUTE`, `AUDIT` or `CORRECTION`. Resolved cases and revisions are immutable. This keeps provenance available even after reopening. `compare_versions` matches two sealed releases of one dataset by image number. It returns `ADDED`, `REMOVED` and `CHANGED` rows in numeric order, with the revision, frozen label and source on each available side. The five CSV columns stay independent of this comparison metadata.
 
 ## 5. Normalization through 3NF
 
@@ -260,9 +294,9 @@ The unit of analysis is a base relation. Each field represents one value in its 
 | AppUser | Either `user_id` or unique non-null `email` identifies the account and determines its remaining fields. |
 | Project | `project_id` determines name, rate and status. |
 | ProjectMember | `(project_id,user_id)` determines the project role. A user can have different roles in different projects. |
-| Dataset | `dataset_id` determines owning project, name and status. Project properties stay in Project. |
+| Dataset | `dataset_id` determines owning project, name, status and both dataset counters. Project properties stay in Project. |
 | Label | Both `label_id` and `(project_id,label_name)` identify a label and determine its active flag. |
-| Image | `(dataset_id,image_no)` determines path and digest. The local image number can recur in other datasets. |
+| Image | `(dataset_id,image_no)` determines path, digest and both image counters. The local image number can recur in other datasets. |
 | Assignment | `assignment_id` determines image, slot, assignee, assigning actor and cancellation facts for that attempt. A slot can have many historical assignees. |
 | Annotation | `assignment_id` determines the submitted label and time. Assignee and image are obtained through Assignment. |
 | ReferenceItem | `(dataset_id,image_no)` determines the verified label. |
