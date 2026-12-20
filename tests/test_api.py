@@ -1,0 +1,182 @@
+"""End-to-end HTTP tests against an isolated schema, enabled with LF_TEST_HOST."""
+import os
+import secrets
+import unittest
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import uuid4
+
+
+@unittest.skipUnless(os.getenv("LF_TEST_HOST"), "Set LF_TEST_HOST to run API integration tests")
+class ApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import mysql.connector
+        from fastapi.testclient import TestClient
+        from PIL import Image
+        from backend.auth import passwords
+        from backend.main import app
+
+        name = "lf_test_" + uuid4().hex
+        user = os.environ["LF_TEST_USER"]
+        password = os.getenv("LF_TEST_PASSWORD", "")
+        host = os.environ["LF_TEST_HOST"]
+        port = os.getenv("LF_TEST_PORT", "3306")
+        db = mysql.connector.connect(host=host, port=int(port), user=user, password=password, autocommit=True)
+        cls.addClassCleanup(db.close)
+        cursor = db.cursor()
+        cls.addClassCleanup(cursor.close)
+        cursor.execute(f"CREATE DATABASE {name}")
+        cls.addClassCleanup(cursor.execute, f"DROP DATABASE {name}")
+        db.database = name
+        schema = Path(__file__).resolve().parents[1] / "database" / "schema.sql"
+        cursor.execute(schema.read_text(encoding="utf-8"))
+        while cursor.nextset():
+            pass
+        env = {"LF_DB_NAME": name, "LF_DB_HOST": host, "LF_DB_PORT": port,
+               "LF_JWT_SECRET": secrets.token_hex(32)}
+        for key in ("DB", "WORKFLOW", "PUBLISHER"):
+            env[f"LF_{key}_USER"] = user
+            env[f"LF_{key}_PASSWORD"] = password
+        config = patch.dict(os.environ, env)
+        config.start()
+        cls.addClassCleanup(config.stop)
+        files = TemporaryDirectory()
+        cls.addClassCleanup(files.cleanup)
+        images = patch("backend.workflows.IMAGE_ROOT", Path(files.name))
+        images.start()
+        cls.addClassCleanup(images.stop)
+        output = BytesIO()
+        Image.new("RGB", (8, 8), "blue").save(output, "PNG")
+        cls.png = output.getvalue()
+        cls.client = TestClient(app)
+        cls.addClassCleanup(cls.client.close)
+        cls.headers = {}
+        pw = secrets.token_urlsafe(18)
+        digest = passwords.hash(pw)
+        for account in ("manager", "alice", "bao", "reviewer", "outsider"):
+            email = account + "@example.test"
+            cursor.execute("INSERT INTO AppUser(email,password_hash,is_admin) VALUES(%s,%s,%s)",
+                           (email, digest, account == "manager"))
+            login = cls.client.post("/api/auth/token", data={"username": email, "password": pw})
+            login.raise_for_status()
+            cls.headers[account] = {"Authorization": "Bearer " + login.json()["access_token"]}
+
+    def api(self, who, method, path, expected=200, **kwargs):
+        response = self.client.request(method, "/api" + path, headers=self.headers[who], **kwargs)
+        self.assertEqual(response.status_code, expected, (path, response.content[:300]))
+        if expected == 204:
+            self.assertEqual(response.content, b"")
+            return None
+        if "json" in response.headers.get("content-type", ""):
+            return response.json()
+        return response.content
+
+    def setUp(self):
+        project = self.api("manager", "POST", "/projects", 201, json={"name": "Signs", "audit_rate": 0})
+        self.project = f"/projects/{project['project_id']}"
+        for uid, role in [(2, "ANNOTATOR"), (3, "ANNOTATOR"), (4, "REVIEWER")]:
+            self.api("manager", "PUT", f"{self.project}/members/{uid}", 204, json={"project_role": role})
+        self.labels = [self.api("manager", "POST", self.project + "/labels", 201,
+                                json={"label_name": label})["label_id"] for label in ("A", "B")]
+        self.dataset = self.create_dataset()
+        self.image = self.dataset + "/images/1"
+
+    def create_dataset(self):
+        ds = self.api("manager", "POST", self.project + "/datasets", 201, json={"name": "Images"})
+        path = f"/datasets/{ds['dataset_id']}"
+        result = self.api("manager", "POST", path + "/images", 201, files={"file": ("example.png", self.png)})
+        self.assertEqual(result, {"dataset_id": ds["dataset_id"], "image_no": 1})
+        return path
+
+    def assign(self):
+        self.api("manager", "POST", self.image + "/assignments", 204,
+                 json={"first_annotator": 2, "second_annotator": 3})
+        return [self.api(user, "GET", self.dataset + "/tasks")[0]["assignment_id"] for user in ("alice", "bao")]
+
+    def test_account_revocation_and_catalog_scope(self):
+        self.api("alice", "GET", "/users", 403)
+        self.api("alice", "POST", self.project + "/datasets", 403, json={"name": "Forbidden"})
+        self.api("manager", "GET", "/admin/projects")
+        email = "temporary@example.test"
+        password = secrets.token_urlsafe(16)
+        user = self.api("manager", "POST", "/users", 201, json={"email": email, "password": password})
+        self.assertNotIn("password_hash", user)
+        login = self.client.post("/api/auth/token", data={"username": email, "password": password})
+        self.headers["temporary"] = {"Authorization": "Bearer " + login.json()["access_token"]}
+        member = f"{self.project}/members/{user['user_id']}"
+        self.api("manager", "PUT", member, 204, json={"project_role": "ANNOTATOR"})
+        self.api("temporary", "GET", self.project)
+        self.api("manager", "DELETE", member, 204)
+        self.api("temporary", "GET", self.project, 403)
+        self.api("manager", "PUT", f"/users/{user['user_id']}/status", 204, json={"is_active": False})
+        self.api("temporary", "GET", "/auth/me", 401)
+        self.api("manager", "GET", "/audit?limit=1")
+
+    def test_ownership_and_composite_keys(self):
+        self.assertEqual(self.client.get("/api/projects").status_code, 401)
+        self.api("outsider", "GET", self.dataset + "/images", 403)
+        self.api("alice", "GET", self.image + "/content", 404)
+        a, b = self.assign()
+        self.assertEqual(self.api("alice", "GET", self.image + "/content"), self.png)
+        other = self.create_dataset()
+        body = {"assignment_id": a, "label_id": self.labels[0]}
+        self.api("alice", "POST", other + "/images/1/annotations", 403, json=body)
+        self.api("bao", "POST", self.image + "/annotations", 403, json=body)
+        self.api("alice", "POST", self.image + "/annotations", 422, json={**body, "actor_id": 3})
+        self.api("alice", "POST", self.image + "/annotations", 204, json=body)
+        self.api("alice", "POST", self.image + "/annotations", 409, json=body)
+        task = self.api("bao", "GET", self.dataset + "/tasks")[0]
+        self.assertEqual(task["assignment_id"], b)
+        self.assertIsNone(task["label_id"])
+        self.api("bao", "GET", self.dataset + "/reviews", 403)
+        self.api("bao", "GET", self.dataset + "/assignments", 403)
+        self.api("bao", "POST", self.dataset + "/versions", 403)
+        self.api("manager", "DELETE", self.project, 409)
+        self.api("manager", "GET", self.project)
+
+    def test_dispute_correction_and_frozen_csv(self):
+        for who, assignment, label in zip(("alice", "bao"), self.assign(), self.labels):
+            self.api(who, "POST", self.image + "/annotations", 204,
+                     json={"assignment_id": assignment, "label_id": label})
+        queue = self.dataset + "/reviews"
+        case = self.api("reviewer", "GET", queue)[0]
+        self.assertEqual((case["image_no"], case["case_no"], case["case_type"]), (1, 1, "DISPUTE"))
+        versions = self.dataset + "/versions"
+        for index, label in enumerate(self.labels, 1):
+            self.api("reviewer", "POST", f"{self.image}/reviews/{index}/resolve", 204,
+                     json={"label_id": label, "reason": "Inspected source"})
+            self.assertEqual(self.api("manager", "POST", versions, 201)["version_no"], index)
+            if index == 1:
+                original = self.api("manager", "GET", versions + "/1/csv")
+                self.api("alice", "POST", self.image + "/corrections", 403, json={"reason": "Check"})
+                self.api("reviewer", "POST", self.image + "/corrections", 204, json={"reason": "Check"})
+                self.assertEqual(self.api("reviewer", "GET", queue)[0]["previous_label_id"], label)
+        self.assertEqual(original, self.api("manager", "GET", versions + "/1/csv"))
+        self.assertNotEqual(original, self.api("manager", "GET", versions + "/2/csv"))
+        diff = self.api("manager", "GET", versions + "/compare?before=1&after=2")
+        self.assertEqual(diff[0]["after"]["source"], "CORRECTION")
+        self.assertEqual(self.api("manager", "GET", versions)[0]["image_count"], 1)
+        report = self.api("manager", "GET", self.project + "/analytics")
+        self.assertEqual((report["approved"], report["agreement_rate"]), (1, 0))
+        self.assertEqual(report["confused_pairs"][0]["count"], 1)
+
+    def test_reference_and_replacement(self):
+        self.api("manager", "POST", self.image + "/reference", 204, json={"verified_label_id": self.labels[0]})
+        first, second = self.assign()
+        self.api("manager", "POST", f"{self.image}/assignments/{second}/cancel", 204, json={"reason": "Absent"})
+        self.api("manager", "POST", self.image + "/reassign", 204,
+                 json={"slot_no": 2, "replacement_annotator": 3, "reason": "Available"})
+        task = self.api("bao", "GET", self.dataset + "/tasks")[0]
+        self.assertNotIn("verified_label_id", task)
+        self.assertNotEqual(task["assignment_id"], second)
+        for who, assignment in [("alice", first), ("bao", task["assignment_id"])]:
+            self.api(who, "POST", self.image + "/annotations", 204,
+                     json={"assignment_id": assignment, "label_id": self.labels[0]})
+        self.api("manager", "POST", self.dataset + "/versions", 201)
+        self.assertEqual(self.api("manager", "GET", self.dataset + "/versions")[0]["image_count"], 0)
+        report = self.api("manager", "GET", self.project + "/analytics")
+        self.assertEqual(report["reference_results"][0]["correct"], 1)
+        self.assertIsNone(report["agreement_rate"])
