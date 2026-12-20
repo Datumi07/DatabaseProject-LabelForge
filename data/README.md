@@ -1,6 +1,6 @@
 # Vietnam traffic signs for LabelForge
 
-Traffic sign images are optional demo data. The [release tests](../README.md#run-the-release-tests) create their own records and use synthetic checksums. The repository contains no automated dataset download, preparation or import tools.
+Traffic sign images are optional demo data. The [release tests](../README.md#run-the-release-tests) create their own records and use synthetic checksums. The optional preparation scripts run independently of the database tests.
 
 ## Using an existing demo bundle
 
@@ -17,3 +17,14 @@ If you already have cropped PNGs and CSVs from an earlier demo, keep the origina
 is marked [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 Changes include bounding-box cropping, filtering, renumbering and PNG conversion.
 Retain attribution, source, license and modification notes when sharing adapted images under the same license. Generated files stay local by default.
+
+## Optional preparation from the repository root
+
+```sh
+python -m pip install -r data/requirements.txt
+python data/preparation/download.py --count 600 --workers 4
+python data/preparation/prepare.py --limit 400 --classes 12 --min-side 24
+python data/preparation/validate.py data/build
+```
+
+An existing reviewed build needs only validation. Preparation reads every JPEG in data/raw, skips small and duplicate crops, and refuses to overwrite a build. Use --out data/build2 for a different selection. Empty YOLO annotations are valid. Check private/review_*.jpg against private/source.csv and fill private/reference_items.csv manually. Never transfer reference IDs between builds without comparing file digests. Only serve authorized PNGs.

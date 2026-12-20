@@ -252,3 +252,97 @@ class DatabaseTests(unittest.TestCase):
         removed = compare_versions(self.db, self.dataset, full, empty, 1)
         self.assertEqual(added, [Change(1, "ADDED", None, Decision(1, "No parking", "AUTOMATIC"))])
         self.assertEqual(removed, [Change(1, "REMOVED", added[0].after, None)])
+
+    def workflow(self, name, *args, db=None):
+        params = (self.dataset, 1, *args)
+        with (db or self.db).cursor() as cursor:
+            cursor.execute(f"CALL sp_{name}({','.join(['%s']*len(params))})", params)
+            while cursor.nextset():
+                pass
+
+    def pair_ids(self):
+        self.workflow("assign_pair", 1, 2, 3)
+        self.cursor.execute("SELECT assignment_id FROM Assignment WHERE dataset_id=%s ORDER BY slot_no",
+                            (self.dataset,))
+        return [row[0] for row in self.cursor.fetchall()]
+
+    def status(self):
+        self.cursor.execute("SELECT workflow_status FROM ImageWorkflow WHERE dataset_id=%s", (self.dataset,))
+        return self.cursor.fetchall()[0][0]
+
+    def test_workflow_roles_and_rollback(self):
+        with self.assertRaises(self.driver.Error):
+            self.workflow("assign_pair", 2, 2, 3)
+        a, b = self.pair_ids()
+        with self.assertRaises(self.driver.Error):
+            self.workflow("reassign", 1, 1, 3, "already occupied")
+        with self.assertRaises(self.driver.Error):
+            self.workflow("submit_annotation", 3, a, 1)
+        self.workflow("submit_annotation", 2, a, 1)
+        with self.assertRaises(self.driver.Error):
+            self.workflow("submit_annotation", 2, a, 1)
+        self.workflow("cancel_assignment", 1, b, "away")
+        self.assertEqual(self.status(), "VACANT")
+        self.workflow("reassign", 1, 2, 3, "back")
+        with self.assertRaises(self.driver.Error):
+            self.workflow("submit_annotation", 3, b, 1)
+        self.assertEqual(self.status(), "IN_PROGRESS")
+
+    def test_dispute_blocks_direct_automatic_approval(self):
+        a, b = self.pair_ids()
+        self.workflow("submit_annotation", 2, a, 1)
+        self.workflow("submit_annotation", 3, b, 3)
+        with self.assertRaisesRegex(self.driver.Error, "matching submissions"):
+            self.cursor.execute("INSERT INTO LabelRevision(dataset_id,image_no,label_id) VALUES(%s,1,1)",
+                                (self.dataset,))
+        with self.assertRaises(self.driver.Error):
+            self.workflow("resolve_review", 4, 1, 2, "foreign label")
+        self.assertEqual(self.status(), "IN_REVIEW")
+        self.workflow("resolve_review", 4, 1, 1, "verified")
+        self.workflow("reopen_review", 4, "recheck")
+        self.workflow("resolve_review", 4, 2, 3, "corrected")
+        self.assertEqual(self.status(), "APPROVED")
+        self.cursor.execute("SELECT COUNT(*) FROM AuditLog WHERE entity_key=%s AND action='REVIEW_APPROVED'",
+                            (f"{self.dataset}/1",))
+        self.assertEqual(self.cursor.fetchall(), [(2,)])
+
+    def race(self, *calls):
+        from threading import Barrier
+        barrier = Barrier(len(calls))
+
+        def worker(call):
+            with self.driver.connect(**self.config) as conn:
+                barrier.wait(timeout=10)
+                try:
+                    self.workflow(*call, db=conn)
+                    return True
+                except self.driver.Error as exc:
+                    if exc.sqlstate != '45000':
+                        raise
+                    return False
+
+        with ThreadPoolExecutor(len(calls)) as pool:
+            return list(pool.map(worker, calls))
+
+    def test_simultaneous_submissions(self):
+        a, b = self.pair_ids()
+        self.assertTrue(all(self.race(("submit_annotation", 2, a, 1), ("submit_annotation", 3, b, 1))))
+        self.assertEqual(self.status(), "APPROVED")
+        self.cursor.execute("SELECT revision_no FROM LabelRevision WHERE dataset_id=%s", (self.dataset,))
+        self.assertEqual(self.cursor.fetchall(), [(1,)])
+
+    def test_submit_cancel_race(self):
+        a, _ = self.pair_ids()
+        result = self.race(("submit_annotation", 2, a, 1), ("cancel_assignment", 1, a, "away"))
+        self.assertEqual(sum(result), 1)
+        self.assertEqual(self.status(), "IN_PROGRESS" if result[0] else "VACANT")
+
+    def test_forced_audit(self):
+        self.cursor.execute("UPDATE Project SET audit_rate=1 WHERE project_id=1")
+        try:
+            a, b = self.pair_ids()
+            self.workflow("submit_annotation", 2, a, 1)
+            self.workflow("submit_annotation", 3, b, 1)
+            self.assertEqual(self.status(), "IN_REVIEW")
+        finally:
+            self.cursor.execute("UPDATE Project SET audit_rate=0 WHERE project_id=1")

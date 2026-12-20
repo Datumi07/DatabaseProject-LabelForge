@@ -203,7 +203,7 @@ SOURCE database/schema.sql
 
 ## Implementation status
 
-The repository includes the database schema, Python release functions and [tests](tests/test_releases.py). The remaining application work includes the assignment and review procedures, automated routing, audit event capture, reporting views, FastAPI routes, React workspaces and Docker Compose setup. The [business rule matrix](docs/erd-and-relational-schema.md#3-business-rules-and-enforcement) describes the complete workflow design.
+The repository includes the database schema, Python release functions and [tests](tests/test_releases.py). The [workflow procedures](docs/workflow.md) handle assignment, routing, review and audit events. Remaining work includes reporting views, FastAPI routes, React workspaces and Docker Compose setup. The [business rule matrix](docs/erd-and-relational-schema.md#3-business-rules-and-enforcement) describes the complete workflow design.
 
 ## Team Members and Roles
 

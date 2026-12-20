@@ -293,6 +293,17 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Omit revision_no to allocate it';
     END IF;
     CALL require_project_label(NEW.dataset_id, NEW.label_id);
+    IF NEW.case_no IS NULL THEN
+        IF (SELECT COUNT(*) FROM Assignment a JOIN Annotation n USING (assignment_id)
+            WHERE a.dataset_id=NEW.dataset_id AND a.image_no=NEW.image_no
+              AND a.live_marker=1 AND n.label_id=NEW.label_id FOR SHARE) <> 2
+           OR EXISTS (SELECT 1 FROM ReviewCase
+                      WHERE dataset_id=NEW.dataset_id AND image_no=NEW.image_no FOR SHARE)
+           OR EXISTS (SELECT 1 FROM Dataset d JOIN Project p USING (project_id)
+                      WHERE d.dataset_id=NEW.dataset_id AND p.audit_rate=1 FOR SHARE) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Automatic approval requires matching submissions and no review';
+        END IF;
+    END IF;
     IF NEW.case_no IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM ReviewCase WHERE dataset_id = NEW.dataset_id AND image_no = NEW.image_no
         AND case_no = NEW.case_no AND resolved_at IS NOT NULL FOR SHARE
@@ -424,3 +435,246 @@ JOIN Image img USING (dataset_id, image_no)
 JOIN LabelRevision r USING (dataset_id, image_no, revision_no)
 LEFT JOIN ReviewCase c USING (dataset_id, image_no, case_no)
 WHERE v.published_at IS NOT NULL;
+
+-- Write access is through the six sp_* workflow entry points below.
+DELIMITER $$
+
+CREATE PROCEDURE require_member(IN d BIGINT UNSIGNED, IN u BIGINT UNSIGNED, IN required_role VARCHAR(16))
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM Dataset ds JOIN Project p USING(project_id)
+        JOIN ProjectMember m USING(project_id) JOIN AppUser a USING(user_id)
+        WHERE ds.dataset_id=d AND ds.status='ACTIVE' AND p.status='ACTIVE'
+          AND m.user_id=u AND m.project_role=required_role AND a.is_active=1 FOR SHARE
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Active project role required';
+    END IF;
+END$$
+
+CREATE PROCEDURE log_image_event(IN d BIGINT UNSIGNED, IN i INT UNSIGNED,
+    IN actor BIGINT UNSIGNED, IN event_name_in VARCHAR(64), IN payload TEXT)
+BEGIN
+    INSERT INTO AuditLog(actor_id, action, entity_type, entity_key, detail)
+    VALUES(actor,event_name_in,'Image',CONCAT(d,'/',i),payload);
+END$$
+
+CREATE TRIGGER membership_insert AFTER INSERT ON ProjectMember FOR EACH ROW
+    INSERT INTO AuditLog(action,entity_type,entity_key,detail)
+    VALUES('MEMBER_GRANTED','ProjectMember',CONCAT(NEW.project_id,'/',NEW.user_id),
+           NEW.project_role)$$
+
+CREATE TRIGGER membership_update AFTER UPDATE ON ProjectMember FOR EACH ROW
+    INSERT INTO AuditLog(action,entity_type,entity_key,detail)
+    VALUES('MEMBER_UPDATED','ProjectMember',CONCAT(NEW.project_id,'/',NEW.user_id),
+           CONCAT(OLD.project_role,' -> ',NEW.project_role))$$
+
+CREATE TRIGGER membership_delete AFTER DELETE ON ProjectMember FOR EACH ROW
+    INSERT INTO AuditLog(action,entity_type,entity_key,detail)
+    VALUES('MEMBER_REVOKED','ProjectMember',CONCAT(OLD.project_id,'/',OLD.user_id),
+           OLD.project_role)$$
+
+-- Call on an idle connection. The procedure owns its transaction.
+CREATE PROCEDURE sp_assign_pair(IN d BIGINT UNSIGNED, IN i INT UNSIGNED,
+    IN actor BIGINT UNSIGNED, IN first_user BIGINT UNSIGNED, IN second_user BIGINT UNSIGNED)
+BEGIN
+    DECLARE current_rev INT UNSIGNED DEFAULT NULL;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+    START TRANSACTION;
+    SELECT last_revision_no INTO current_rev FROM Image
+    WHERE dataset_id=d AND image_no=i FOR UPDATE;
+    IF current_rev IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unknown image';
+    END IF;
+    CALL require_member(d,actor,'MANAGER');
+    CALL require_member(d,first_user,'ANNOTATOR');
+    CALL require_member(d,second_user,'ANNOTATOR');
+    IF EXISTS (SELECT 1 FROM Assignment WHERE dataset_id=d AND image_no=i) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Use reassignment for existing slots';
+    END IF;
+    INSERT INTO Assignment(dataset_id,image_no,slot_no,annotator_id,assigned_by)
+    VALUES(d,i,1,first_user,actor),(d,i,2,second_user,actor);
+    CALL log_image_event(d,i,actor,'ASSIGNED',JSON_ARRAY(first_user,second_user));
+    COMMIT;
+END$$
+
+-- Call on an idle connection. The procedure owns its transaction.
+CREATE PROCEDURE sp_cancel_assignment(IN d BIGINT UNSIGNED, IN i INT UNSIGNED,
+    IN actor BIGINT UNSIGNED, IN attempt BIGINT UNSIGNED, IN reason VARCHAR(512))
+BEGIN
+    DECLARE current_rev INT UNSIGNED DEFAULT NULL;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+    START TRANSACTION;
+    SELECT last_revision_no INTO current_rev FROM Image
+    WHERE dataset_id=d AND image_no=i FOR UPDATE;
+    IF current_rev IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unknown image';
+    END IF;
+    CALL require_member(d,actor,'MANAGER');
+    UPDATE Assignment SET cancelled_at=UTC_TIMESTAMP(6),cancelled_by=actor,cancel_reason=reason
+    WHERE dataset_id=d AND image_no=i AND assignment_id=attempt AND live_marker=1;
+    IF ROW_COUNT()<>1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unknown or inactive assignment';
+    END IF;
+    CALL log_image_event(d,i,actor,'CANCELLED',JSON_ARRAY(attempt,reason));
+    COMMIT;
+END$$
+
+-- Call on an idle connection. The procedure owns its transaction.
+CREATE PROCEDURE sp_reassign(IN d BIGINT UNSIGNED, IN i INT UNSIGNED,
+    IN actor BIGINT UNSIGNED, IN slot_id TINYINT UNSIGNED, IN replacement BIGINT UNSIGNED, IN reason VARCHAR(512))
+BEGIN
+    DECLARE current_rev INT UNSIGNED DEFAULT NULL;
+    DECLARE attempt BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+    START TRANSACTION;
+    SELECT last_revision_no INTO current_rev FROM Image
+    WHERE dataset_id=d AND image_no=i FOR UPDATE;
+    IF current_rev IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unknown image';
+    END IF;
+    CALL require_member(d,actor,'MANAGER');
+    CALL require_member(d,replacement,'ANNOTATOR');
+    IF reason IS NULL OR TRIM(reason)='' OR NOT EXISTS (
+        SELECT 1 FROM Assignment WHERE dataset_id=d AND image_no=i AND slot_no=slot_id
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Expected an existing slot and reason';
+    END IF;
+    SELECT assignment_id INTO attempt FROM Assignment
+    WHERE dataset_id=d AND image_no=i AND slot_no=slot_id AND live_marker=1 FOR UPDATE;
+    IF attempt IS NOT NULL THEN
+        UPDATE Assignment SET cancelled_at=UTC_TIMESTAMP(6),cancelled_by=actor,cancel_reason=reason
+        WHERE dataset_id=d AND image_no=i AND assignment_id=attempt AND live_marker=1;
+        IF ROW_COUNT()<>1 THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unknown or inactive assignment';
+        END IF;
+        CALL log_image_event(d,i,actor,'CANCELLED',JSON_ARRAY(attempt,reason));
+    END IF;
+    INSERT INTO Assignment(dataset_id,image_no,slot_no,annotator_id,assigned_by)
+    VALUES(d,i,slot_id,replacement,actor);
+    CALL log_image_event(d,i,actor,'REASSIGNED',JSON_ARRAY(attempt,LAST_INSERT_ID(),replacement,reason));
+    COMMIT;
+END$$
+
+-- Call on an idle connection. The procedure owns its transaction.
+CREATE PROCEDURE sp_submit_annotation(IN d BIGINT UNSIGNED, IN i INT UNSIGNED,
+    IN actor BIGINT UNSIGNED, IN attempt BIGINT UNSIGNED, IN chosen BIGINT UNSIGNED)
+BEGIN
+    DECLARE current_rev INT UNSIGNED DEFAULT NULL;
+    DECLARE submitted, distinct_labels INT;
+    DECLARE rate_value DECIMAL(5,4);
+    DECLARE routing VARCHAR(16);
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+    START TRANSACTION;
+    SELECT last_revision_no INTO current_rev FROM Image
+    WHERE dataset_id=d AND image_no=i FOR UPDATE;
+    IF current_rev IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unknown image';
+    END IF;
+    CALL require_member(d,actor,'ANNOTATOR');
+    IF NOT EXISTS (SELECT 1 FROM Assignment WHERE assignment_id=attempt AND dataset_id=d
+                   AND image_no=i AND annotator_id=actor AND live_marker=1 FOR UPDATE) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Expected own live assignment';
+    END IF;
+    INSERT INTO Annotation(assignment_id,label_id) VALUES(attempt,chosen);
+    CALL log_image_event(d,i,actor,'SUBMITTED',JSON_ARRAY(attempt,chosen));
+    SELECT COUNT(*),COUNT(DISTINCT n.label_id) INTO submitted,distinct_labels
+    FROM Assignment a JOIN Annotation n USING(assignment_id)
+    WHERE a.dataset_id=d AND a.image_no=i AND a.live_marker=1 FOR SHARE;
+    IF submitted=2 THEN
+        SELECT p.audit_rate INTO rate_value FROM Dataset ds JOIN Project p USING(project_id)
+        WHERE ds.dataset_id=d FOR SHARE;
+        IF distinct_labels=2 OR RAND()<rate_value THEN
+            SET routing=IF(distinct_labels=2,'DISPUTE','AUDIT');
+            INSERT INTO ReviewCase(dataset_id,image_no,case_type) VALUES(d,i,routing);
+            CALL log_image_event(d,i,NULL,'REVIEW_OPENED',routing);
+        ELSE
+            INSERT INTO LabelRevision(dataset_id,image_no,label_id) VALUES(d,i,chosen);
+            CALL log_image_event(d,i,NULL,'AUTO_APPROVED',CAST(chosen AS CHAR));
+        END IF;
+    END IF;
+    COMMIT;
+END$$
+
+-- Call on an idle connection. The procedure owns its transaction.
+CREATE PROCEDURE sp_resolve_review(IN d BIGINT UNSIGNED, IN i INT UNSIGNED,
+    IN actor BIGINT UNSIGNED, IN case_id_in INT UNSIGNED, IN chosen BIGINT UNSIGNED, IN reason VARCHAR(512))
+BEGIN
+    DECLARE current_rev INT UNSIGNED DEFAULT NULL;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+    START TRANSACTION;
+    SELECT last_revision_no INTO current_rev FROM Image
+    WHERE dataset_id=d AND image_no=i FOR UPDATE;
+    IF current_rev IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unknown image';
+    END IF;
+    CALL require_member(d,actor,'REVIEWER');
+    UPDATE ReviewCase SET reviewer_id=actor,resolved_at=UTC_TIMESTAMP(6),decision_reason=reason
+    WHERE dataset_id=d AND image_no=i AND case_no=case_id_in AND open_marker=1;
+    IF ROW_COUNT()<>1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Expected an open review';
+    END IF;
+    INSERT INTO LabelRevision(dataset_id,image_no,label_id,case_no) VALUES(d,i,chosen,case_id_in);
+    CALL log_image_event(d,i,actor,'REVIEW_APPROVED',JSON_ARRAY(case_id_in,chosen,reason));
+    COMMIT;
+END$$
+
+-- Call on an idle connection. The procedure owns its transaction.
+CREATE PROCEDURE sp_reopen_review(IN d BIGINT UNSIGNED, IN i INT UNSIGNED,
+    IN actor BIGINT UNSIGNED, IN reason VARCHAR(512))
+BEGIN
+    DECLARE current_rev INT UNSIGNED DEFAULT NULL;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+    START TRANSACTION;
+    SELECT last_revision_no INTO current_rev FROM Image
+    WHERE dataset_id=d AND image_no=i FOR UPDATE;
+    IF current_rev IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unknown image';
+    END IF;
+    CALL require_member(d,actor,'REVIEWER');
+    IF current_rev=0 OR reason IS NULL OR TRIM(reason)='' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Correction requires an approval and reason';
+    END IF;
+    INSERT INTO ReviewCase(dataset_id,image_no,case_type) VALUES(d,i,'CORRECTION');
+    CALL log_image_event(d,i,actor,'REOPENED',JSON_ARRAY(current_rev,reason));
+    COMMIT;
+END$$
+
+DELIMITER ;
+
+CREATE VIEW ImageWorkflow AS
+SELECT i.dataset_id,i.image_no,
+       CASE WHEN c.case_no IS NOT NULL THEN 'IN_REVIEW'
+            WHEN i.last_revision_no>0 THEN 'APPROVED'
+            WHEN COUNT(a.assignment_id)=0 THEN 'UNASSIGNED'
+            WHEN COUNT(a.assignment_id)=1 THEN 'VACANT'
+            WHEN COUNT(n.assignment_id)=1 THEN 'IN_PROGRESS'
+            ELSE 'ASSIGNED' END AS workflow_status
+FROM Image i LEFT JOIN Assignment a ON a.dataset_id=i.dataset_id
+    AND a.image_no=i.image_no AND a.live_marker=1
+LEFT JOIN Annotation n USING(assignment_id)
+LEFT JOIN ReviewCase c ON c.dataset_id=i.dataset_id AND c.image_no=i.image_no AND c.open_marker=1
+GROUP BY i.dataset_id,i.image_no,i.last_revision_no,c.case_no;
