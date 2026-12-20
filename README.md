@@ -226,3 +226,7 @@ The team will document individual responsibilities in the design document due on
 | **28 December** | **Final presentation and Q&A.** |
 
 **Demo goal.** Publish V1, correct a shared labeling error and publish V2. Show that the comparison identifies the corrected image and that exporting V1 again produces the original CSV checksum.
+
+## Local demo
+
+See the [PowerShell import and workflow guide](data/README.md#load-a-reviewed-demo-and-simulate-the-workflow) for a fresh demo database. The release unit tests remain independent of the photo bundle.

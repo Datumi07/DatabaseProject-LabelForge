@@ -28,3 +28,29 @@ python data/preparation/validate.py data/build
 ```
 
 An existing reviewed build needs only validation. Preparation reads every JPEG in data/raw, skips small and duplicate crops, and refuses to overwrite a build. Use --out data/build2 for a different selection. Empty YOLO annotations are valid. Check private/review_*.jpg against private/source.csv and fill private/reference_items.csv manually. Never transfer reference IDs between builds without comparing file digests. Only serve authorized PNGs.
+
+## Load a reviewed demo and simulate the workflow
+
+Use Python 3.10+ and a **new, empty MySQL 8.0.30+ database**. Run the following SQL once in MySQL Workbench using an account authorized to create a database.
+
+```sql
+CREATE DATABASE labelforge_demo CHARACTER SET utf8mb4;
+```
+
+From the repository root in PowerShell, use a local setup account with DDL and routine privileges. Do not give those privileges to the application.
+
+```powershell
+python -m pip install -r data/requirements.txt
+$env:LF_DB_USER = Read-Host "MySQL user"
+$env:LF_DB_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "MySQL password" -AsSecureString)).Password
+python -m data.import_dataset --database labelforge_demo --init-schema
+python -m data.seed_workflow --database labelforge_demo
+Remove-Item Env:LF_DB_PASSWORD
+```
+
+Check each command succeeds before continuing. Host defaults to 127.0.0.1, port to 3306. Override LF_DB_HOST and LF_DB_PORT if necessary. Add --bundle path/to/build to both commands for a different folder. Use the **same** reviewed folder on every machine. Neither the reviewed images nor the answer keys are in Git.
+
+- Omit --init-schema only if the current schema has already been installed. DDL commits separately. The import validates PNG digests and inserts project, dataset, labels, images and references in one transaction. It translates CSV IDs to generated database IDs. To inspect the real data without simulated activity, stop after import.
+- The optional seed command requires private/source.csv, at least 12 regular images and two labels. It creates five synthetic identities with unusable password hashes, not login credentials. It uses source suggestions to simulate submissions and introduces deliberate disagreements and a wrong agreement. This is test data, not measured annotator performance or a verified public release.
+- The simulation calls the workflow procedures, varies the demo audit rate for deterministic routing and leaves it at 10%. It compares two releases, checks V1 bytes and excludes references. Review the printed image numbers for the three changes. Approved counts include approved reference tasks.
+- Each workflow call commits separately. If a run fails midway, use a fresh database ending in _demo and rerun both steps. Neither tool resets the database or overwrites an existing demo.

@@ -4,3 +4,6 @@
 !requirements.txt
 !preparation/
 !preparation/*.py
+!import_dataset.py
+!seed_workflow.py
+!__init__.py
