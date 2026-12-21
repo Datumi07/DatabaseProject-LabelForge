@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env*
+*.tsbuildinfo
+/public/vn-signs/
+.local/
+.venv/
+*.pem
+*.key
+*.pfx
+*.log
+*.csv
+*.zip
+*.sql
