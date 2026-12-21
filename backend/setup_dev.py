@@ -2,7 +2,8 @@
 
 Usage:
     python -m backend.setup_dev [--host 127.0.0.1] [--port 3306] [--database labelforge]
-                                [--admin-user root] [--seed-demo]
+                                [--admin-user root] [--image-root data/build]
+                                [--seed-demo | --activate-demo-logins]
 
 Reads MySQL admin password from LF_ADMIN_PASSWORD or prompts securely via getpass.
 Never stores admin credentials in .env or Git.
@@ -48,7 +49,7 @@ def validate_ident(name: str, label: str) -> str:
     return name
 
 
-def load_env_config(host: str, port: int, database: str) -> dict[str, str]:
+def load_env_config(host: str, port: int, database: str, image_root: str | None = None) -> dict[str, str]:
     example = dotenv_values(ROOT / ".env.example")
     current_path = ROOT / ".env"
     current = dotenv_values(current_path) if current_path.exists() else {}
@@ -64,7 +65,10 @@ def load_env_config(host: str, port: int, database: str) -> dict[str, str]:
     config.setdefault("LF_DB_USER", "lf_db")
     config.setdefault("LF_WORKFLOW_USER", "lf_workflow_api")
     config.setdefault("LF_PUBLISHER_USER", "lf_publisher")
-    config.setdefault("LF_IMAGE_ROOT", "data/build")
+    if image_root:
+        config["LF_IMAGE_ROOT"] = image_root
+    else:
+        config.setdefault("LF_IMAGE_ROOT", "data/build")
     config.setdefault("LF_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     for secret_key in ("LF_DB_PASSWORD", "LF_WORKFLOW_PASSWORD", "LF_PUBLISHER_PASSWORD"):
         if not config.get(secret_key):
@@ -344,21 +348,100 @@ def seed_demo(conn, config: dict[str, str]) -> None:
     )
 
 
+def activate_demo_logins(conn, database: str) -> None:
+    """Replace disabled ('!') fixture passwords from data.seed_workflow and ensure an admin exists."""
+    creds: list[tuple[str, str, str]] = []
+    with conn.cursor() as cur:
+        conn.start_transaction()
+        try:
+            cur.execute(
+                """
+                SELECT u.user_id, u.email, u.is_admin,
+                       GROUP_CONCAT(DISTINCT m.project_role ORDER BY m.project_role SEPARATOR ', ') AS roles
+                FROM AppUser u
+                LEFT JOIN ProjectMember m ON m.user_id = u.user_id
+                WHERE u.password_hash = '!'
+                GROUP BY u.user_id, u.email, u.is_admin
+                ORDER BY u.user_id
+                FOR UPDATE
+                """
+            )
+            disabled_users = cur.fetchall()
+            cur.execute("SELECT COUNT(*) FROM AppUser WHERE is_admin = 1")
+            has_admin = cur.fetchone()[0] > 0
+
+            if not disabled_users and has_admin:
+                conn.rollback()
+                print(
+                    "No disabled ('!') accounts found and an administrator already exists; "
+                    "existing passwords were left unchanged."
+                )
+                return
+
+            if not has_admin:
+                raw_pw = secrets.token_urlsafe(12)
+                cur.execute(
+                    "INSERT INTO AppUser(email, password_hash, is_admin) VALUES (%s, %s, 1)",
+                    ("admin@example.invalid", passwords.hash(raw_pw)),
+                )
+                creds.append(("admin@example.invalid", "Administrator", raw_pw))
+
+            for user_id, email, is_admin, roles in disabled_users:
+                raw_pw = secrets.token_urlsafe(12)
+                cur.execute(
+                    "UPDATE AppUser SET password_hash = %s WHERE user_id = %s",
+                    (passwords.hash(raw_pw), user_id),
+                )
+                role_label = "Administrator" if is_admin else (roles or "User")
+                creds.append((email, role_label, raw_pw))
+
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+
+    local_dir = ROOT / ".local"
+    local_dir.mkdir(parents=True, exist_ok=True)
+    lines = [
+        f"# LabelForge Local Demo Accounts (`{database}`)",
+        "",
+        "> Local development credentials only. Do not commit this file.",
+        "",
+        "| Email | Role | Password |",
+        "| --- | --- | --- |",
+    ]
+    for email, role_label, raw_pw in creds:
+        lines.append(f"| `{email}` | {role_label} | `{raw_pw}` |")
+    (local_dir / "demo-accounts.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(
+        f"Activated {len(creds)} demo login(s) in `{database}` "
+        f"({len(disabled_users)} fixture account(s) updated). "
+        f"Credentials written to .local/demo-accounts.md"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Setup local LabelForge MySQL database and .env.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=3306)
     parser.add_argument("--database", default="labelforge")
     parser.add_argument("--admin-user", default="root")
+    parser.add_argument("--image-root", default=None,
+                        help="Override LF_IMAGE_ROOT in .env (e.g. data/build)")
     parser.add_argument("--seed-demo", action="store_true")
+    parser.add_argument("--activate-demo-logins", action="store_true",
+                        help="Replace disabled ('!') fixture passwords from data.seed_workflow with "
+                             "random Argon2 logins and ensure an admin exists")
     args = parser.parse_args()
+    if args.seed_demo and args.activate_demo_logins:
+        parser.error("Choose either --seed-demo or --activate-demo-logins, not both")
 
     database = validate_ident(args.database, "database name")
     admin_password = os.environ.get("LF_ADMIN_PASSWORD")
     if admin_password is None:
         admin_password = getpass(f"MySQL password for {args.admin_user}@{args.host}: ")
 
-    config = load_env_config(args.host, args.port, database)
+    config = load_env_config(args.host, args.port, database, image_root=args.image_root)
 
     with mysql.connector.connect(
         host=args.host,
@@ -387,6 +470,8 @@ def main() -> None:
 
         if args.seed_demo:
             seed_demo(conn, config)
+        elif args.activate_demo_logins:
+            activate_demo_logins(conn, database)
 
 
 if __name__ == "__main__":

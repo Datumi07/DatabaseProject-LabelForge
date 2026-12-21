@@ -26,6 +26,28 @@ Generated demo logins are written locally to `.local/demo-accounts.md` (gitignor
 - **Dataset 1 (10 images):** covers all 6 `workflow_status` values (`UNASSIGNED`, `ASSIGNED`, `IN_PROGRESS`, `VACANT`, `IN_REVIEW` open `DISPUTE`, `APPROVED`), 1 hidden `ReferenceItem` (image 9), resolved `DISPUTE` / `AUDIT` / `CORRECTION` history, audit log entries, and sealed releases **V1 & V2** (compare V1→V2 shows image 1 `CHANGED` and image 3 `ADDED`).
 - **Dataset 2 (2 images):** untouched (`UNASSIGNED`) so frontend caching can verify composite keys `(2, 1)` vs `(1, 1)`.
 
+### Running with the real 400-image traffic sign demo
+
+1. Obtain the team's reviewed `data/build` bundle (or prepare it locally with `download.py`, `prepare.py`, and `validate.py` — see [data/README.md](../data/README.md)). Keep `data/build` outside Git and use the same reviewed bundle on every demo machine.
+2. Create an empty database named `labelforge_demo` (`CREATE DATABASE labelforge_demo CHARACTER SET utf8mb4;`), then import the bundle and seed the workflow (the seed creates fixture accounts with disabled `!` password hashes):
+
+```powershell
+$env:LF_DB_USER = "root"
+$env:LF_DB_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "MySQL password" -AsSecureString)).Password
+.venv\Scripts\python.exe -m data.import_dataset --database labelforge_demo --init-schema
+.venv\Scripts\python.exe -m data.seed_workflow --database labelforge_demo
+Remove-Item Env:LF_DB_PASSWORD
+```
+
+3. Point `.env` at `labelforge_demo`, grant the three least-privilege MySQL accounts, replace the disabled `'!'` fixture hashes with random Argon2 logins, and ensure `admin@example.invalid` exists:
+
+```powershell
+.venv\Scripts\python.exe -m backend.setup_dev --database labelforge_demo --image-root data/build --activate-demo-logins
+```
+
+All six logins (`admin`, `manager`, `alice`, `bao`, `chi`, `reviewer` `@example.invalid`) are written locally to `.local/demo-accounts.md` (gitignored).
+4. Start `uvicorn` as shown below and sign in via Swagger or the frontend.
+
 ### Manual setup
 
 Put the generated random signing key and your own service credentials into an untracked `.env` at the repository root (copy from `.env.example`). Replace every placeholder. A relative image root resolves from the repository root and contains an `images/` subdirectory.
