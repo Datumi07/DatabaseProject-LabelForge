@@ -48,6 +48,8 @@ async def database_error(request: Request, error: mysql.connector.Error):
     if error.errno in (1062, 1451, 1452, 1205, 1213):
         return JSONResponse({"detail": "Duplicate, referenced or conflicting record. Refresh and retry."}, 409)
     if error.errno == 1644:
+        if error.msg == "Unknown image":
+            return JSONResponse({"detail": error.msg}, 404)
         forbidden = {"Active project role required", "Expected own live assignment",
                      "Annotators cannot review their own submissions"}
         return JSONResponse({"detail": error.msg}, 403 if error.msg in forbidden else 409)

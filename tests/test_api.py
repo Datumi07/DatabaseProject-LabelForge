@@ -119,6 +119,9 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/projects").status_code, 401)
         self.api("outsider", "GET", self.dataset + "/images", 403)
         self.api("alice", "GET", self.image + "/content", 404)
+        self.assertEqual(self.api("manager", "GET", self.dataset + "/images")[0]["approved_label_id"], None)
+        self.api("manager", "POST", self.dataset + "/images/999/assignments", 404,
+                 json={"first_annotator": 2, "second_annotator": 3})
         a, b = self.assign()
         self.assertEqual(self.api("alice", "GET", self.image + "/content"), self.png)
         other = self.create_dataset()
@@ -143,11 +146,14 @@ class ApiTests(unittest.TestCase):
                      json={"assignment_id": assignment, "label_id": label})
         queue = self.dataset + "/reviews"
         case = self.api("reviewer", "GET", queue)[0]
+        self.assertEqual(len(self.api("manager", "GET", queue)), 1)
+        self.api("bao", "GET", queue, 403)
         self.assertEqual((case["image_no"], case["case_no"], case["case_type"]), (1, 1, "DISPUTE"))
         versions = self.dataset + "/versions"
         for index, label in enumerate(self.labels, 1):
             self.api("reviewer", "POST", f"{self.image}/reviews/{index}/resolve", 204,
                      json={"label_id": label, "reason": "Inspected source"})
+            self.assertEqual(self.api("manager", "GET", self.dataset + "/images")[0]["approved_label_id"], label)
             self.assertEqual(self.api("manager", "POST", versions, 201)["version_no"], index)
             if index == 1:
                 original = self.api("manager", "GET", versions + "/1/csv")
@@ -165,6 +171,10 @@ class ApiTests(unittest.TestCase):
 
     def test_reference_and_replacement(self):
         self.api("manager", "POST", self.image + "/reference", 204, json={"verified_label_id": self.labels[0]})
+        self.assertEqual(self.api("manager", "GET", self.dataset + "/references"),
+                         [{"dataset_id": int(self.dataset.split("/")[-1]), "image_no": 1, "verified_label_id": self.labels[0]}])
+        self.api("alice", "GET", self.dataset + "/references", 403)
+        self.api("reviewer", "GET", self.dataset + "/references", 403)
         first, second = self.assign()
         self.api("manager", "POST", f"{self.image}/assignments/{second}/cancel", 204, json={"reason": "Absent"})
         self.api("manager", "POST", self.image + "/reassign", 204,

@@ -88,9 +88,14 @@ class ImageKey(BaseModel):
 class ImageState(ImageKey):
     workflow_status: WorkflowStatus
     revision_no: Number | None
+    approved_label_id: Id | None = None
 
 
 class Reference(Body):
+    verified_label_id: Id
+
+
+class ReferenceRecord(ImageKey):
     verified_label_id: Id
 
 

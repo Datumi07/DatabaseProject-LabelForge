@@ -12,7 +12,23 @@ python -m venv .venv
 .venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Put the generated random signing key and your own service credentials into an untracked `.env` at the repository root. Replace every placeholder. A relative image root resolves from the repository root and contains an `images/` subdirectory.
+### Quick 1-command setup (recommended for teammates)
+
+With MySQL 8.0.30+ running locally, bootstrap the database, `schema.sql`, the three least-privilege MySQL accounts, `.env`, and optional demo accounts in one command (prompts securely for your MySQL admin password, or reads `LF_ADMIN_PASSWORD`):
+
+```powershell
+.venv\Scripts\python.exe -m backend.setup_dev --seed-demo
+```
+
+Generated demo logins are written locally to `.local/demo-accounts.md` (gitignored). Omit `--seed-demo` for an empty installation.
+
+`--seed-demo` creates 6 users, 1 project (`Traffic Signs Demo`, `audit_rate=0.10`), 3 labels (`No parking`, `No stopping`, `Speed limit 50`), and 2 datasets:
+- **Dataset 1 (10 images):** covers all 6 `workflow_status` values (`UNASSIGNED`, `ASSIGNED`, `IN_PROGRESS`, `VACANT`, `IN_REVIEW` open `DISPUTE`, `APPROVED`), 1 hidden `ReferenceItem` (image 9), resolved `DISPUTE` / `AUDIT` / `CORRECTION` history, audit log entries, and sealed releases **V1 & V2** (compare V1→V2 shows image 1 `CHANGED` and image 3 `ADDED`).
+- **Dataset 2 (2 images):** untouched (`UNASSIGNED`) so frontend caching can verify composite keys `(2, 1)` vs `(1, 1)`.
+
+### Manual setup
+
+Put the generated random signing key and your own service credentials into an untracked `.env` at the repository root (copy from `.env.example`). Replace every placeholder. A relative image root resolves from the repository root and contains an `images/` subdirectory.
 
 ```dotenv
 LF_DB_HOST=127.0.0.1
@@ -57,10 +73,10 @@ Use `http://127.0.0.1:8000/api` as the development base URL. The origin allowlis
 
 1. POST `/auth/token` with form fields `username` and `password` encoded as `application/x-www-form-urlencoded`. Send `Authorization: Bearer <access_token>` on subsequent requests. The token expires after one hour. Call GET `/auth/me` and GET `/projects` to read account details and the role in each project.
 2. GET `/projects/{project_id}/datasets` and GET `/projects/{project_id}/labels`. Offer active labels for new submissions. Managers can create and update catalog records. PUT replaces the editable fields. Archive a referenced record instead of deleting it.
-3. Managers upload a PNG using multipart field `file` to POST `/datasets/{dataset_id}/images`. If needed, register a hidden reference before assigning. POST `/datasets/{dataset_id}/images/{image_no}/assignments` with `first_annotator` and `second_annotator`. Use GET `/datasets/{dataset_id}/assignments` for assignment IDs and cancellation history.
+3. Managers upload a PNG using multipart field `file` to POST `/datasets/{dataset_id}/images`. Call GET `/datasets/{dataset_id}/images` to see each image's `workflow_status`, `revision_no` and current `approved_label_id` (null until approved). If needed, register a hidden reference before assigning (`GET /datasets/{dataset_id}/references` lists references for managers only). POST `/datasets/{dataset_id}/images/{image_no}/assignments` with `first_annotator` and `second_annotator`. Use GET `/datasets/{dataset_id}/assignments` for assignment IDs and cancellation history.
 4. Annotators call GET `/datasets/{dataset_id}/tasks`. Each row contains `dataset_id`, `image_no`, `assignment_id`, `label_id` and `submitted_at`. A null label means pending. Fetch `/datasets/{dataset_id}/images/{image_no}/content` with the bearer header, then create an object URL from the blob for the image element.
 5. Keep editable drafts and any undo timer in the client. For each confirmed task, POST `/datasets/{dataset_id}/images/{image_no}/annotations` with JSON `{"assignment_id":1,"label_id":2}`. Success returns 204 with an empty body. Each call commits independently. After an interrupted batch, reload tasks and retry only pending rows. Submitted annotations are immutable.
-6. Reviewers GET `/datasets/{dataset_id}/reviews`. POST `/datasets/{dataset_id}/images/{image_no}/reviews/{case_no}/resolve` with `label_id` and `reason`. A reviewer can reopen a previously approved image by POSTing `reason` to `/datasets/{dataset_id}/images/{image_no}/corrections`. Refresh the queue for the allocated case number.
+6. Reviewers and managers GET `/datasets/{dataset_id}/reviews` (reviewers never see cases they annotated). POST `/datasets/{dataset_id}/images/{image_no}/reviews/{case_no}/resolve` with `label_id` and `reason`. A reviewer can reopen a previously approved image by POSTing `reason` to `/datasets/{dataset_id}/images/{image_no}/corrections`. Refresh the queue for the allocated case number.
 7. Managers POST `/datasets/{dataset_id}/versions` to publish and GET the same path to list. Append `/compare?before=1&after=2` to compare, or `/1/csv` to download version 1 as bytes. Use GET `/projects/{project_id}/analytics` with optional ISO UTC start and end for activity metrics. Backlog and approved counts show current state.
 
 Keep the full image key in the frontend cache. A case or revision additionally requires its local number. Each version number is scoped to a dataset. For example, image 1 in dataset 2 is a different resource from image 1 in dataset 1.

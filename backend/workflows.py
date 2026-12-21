@@ -10,7 +10,7 @@ from .auth import Actor, access
 from .db import DB, ROOT, execute, one, rows, transaction, workflow
 from .schemas import (
     Annotation, Assignment, Decision, Id, ImageKey, ImageState, Number, Pair, Reason,
-    Reference, Replacement, Review, Task, WorkflowStatus,
+    Reference, ReferenceRecord, Replacement, Review, Task, WorkflowStatus,
 )
 
 router = APIRouter(prefix="/datasets/{dataset_id}", tags=["Images and workflow"])
@@ -54,8 +54,12 @@ def upload_image(dataset_id: Id, file: UploadFile, db: DB, actor: Actor) -> Imag
 def images(dataset_id: Id, db: DB, actor: Actor, status: WorkflowStatus | None = None,
            annotator_id: Id | None = None) -> list[ImageState]:
     access(db, actor, dataset_id=dataset_id, roles=("MANAGER", "REVIEWER"))
-    return rows(db, """SELECT i.dataset_id,i.image_no,w.workflow_status,NULLIF(i.last_revision_no,0) AS revision_no
+    return rows(db, """SELECT i.dataset_id,i.image_no,w.workflow_status,
+                              NULLIF(i.last_revision_no,0) AS revision_no,
+                              r.label_id AS approved_label_id
                        FROM ImageWorkflow w JOIN Image i USING(dataset_id,image_no)
+                       LEFT JOIN LabelRevision r ON r.dataset_id=i.dataset_id
+                            AND r.image_no=i.image_no AND r.revision_no=i.last_revision_no
                        WHERE i.dataset_id=%s AND (%s IS NULL OR w.workflow_status=%s)
                        AND (%s IS NULL OR EXISTS (SELECT 1 FROM Assignment a WHERE a.dataset_id=i.dataset_id
                             AND a.image_no=i.image_no AND a.live_marker=1 AND a.annotator_id=%s))
@@ -78,6 +82,14 @@ def image_content(dataset_id: Id, image_no: Number, db: DB, actor: Actor):
     if sha256(data).digest() != image["file_sha256"]:
         raise HTTPException(409, "Image checksum mismatch")
     return Response(data, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/references")
+def references(dataset_id: Id, db: DB, actor: Actor) -> list[ReferenceRecord]:
+    """Manager-only list of hidden reference images and verified answers."""
+    access(db, actor, dataset_id=dataset_id, roles=("MANAGER",))
+    return rows(db, """SELECT dataset_id,image_no,verified_label_id FROM ReferenceItem
+                       WHERE dataset_id=%s ORDER BY image_no""", (dataset_id,))
 
 
 @router.post(IMAGE + "/reference", status_code=204)
@@ -139,7 +151,7 @@ def submit_annotation(dataset_id: Id, image_no: Number, body: Annotation, actor:
 @router.get("/reviews")
 def reviews(dataset_id: Id, db: DB, actor: Actor, open_only: bool = True,
             image_no: Number | None = None) -> list[Review]:
-    access(db, actor, dataset_id=dataset_id, roles=("REVIEWER",))
+    membership = access(db, actor, dataset_id=dataset_id, roles=("REVIEWER", "MANAGER"))
     return rows(db, """
         SELECT c.dataset_id,c.image_no,c.case_no,c.case_type,c.opened_at,c.resolved_at,
                c.reviewer_id,c.decision_reason,n1.label_id AS first_label_id,n2.label_id AS second_label_id,
@@ -157,9 +169,10 @@ def reviews(dataset_id: Id, db: DB, actor: Actor, open_only: bool = True,
         LEFT JOIN LabelRevision prior ON prior.dataset_id=c.dataset_id AND prior.image_no=c.image_no
             AND prior.revision_no=COALESCE(decision.revision_no-1,i.last_revision_no)
         WHERE c.dataset_id=%s AND (NOT %s OR c.open_marker=1)
-          AND (%s IS NULL OR c.image_no=%s) AND a1.annotator_id<>%s AND a2.annotator_id<>%s
+          AND (%s IS NULL OR c.image_no=%s) AND (%s OR (a1.annotator_id<>%s AND a2.annotator_id<>%s))
         ORDER BY c.opened_at,c.image_no,c.case_no""",
-        (dataset_id, open_only, image_no, image_no, actor.user_id, actor.user_id))
+        (dataset_id, open_only, image_no, image_no,
+         membership["project_role"] == "MANAGER", actor.user_id, actor.user_id))
 
 
 @router.post(IMAGE + "/reviews/{case_no}/resolve", status_code=204)
