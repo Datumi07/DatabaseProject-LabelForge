@@ -210,12 +210,20 @@ export function Reports({
                       <td>
                         {r.correct} / {r.evaluated}
                       </td>
-                      <td>{((100 * r.correct) / r.evaluated).toFixed(1)}%</td>
+                      <td>
+                        {r.evaluated
+                          ? ((100 * r.correct) / r.evaluated).toFixed(1) + "%"
+                          : "—"}
+                      </td>
                     </tr>
                   ))}
                 </Table>
                 {!m.reference_results.length && (
-                  <p>No reference checks in this period.</p>
+                  <p>
+                    Accuracy unavailable. No verified reference checks in this
+                    period. Check the date range or register verified references
+                    before assigning images.
+                  </p>
                 )}
               </section>
             </div>

@@ -2,16 +2,47 @@
 
 ## Local API workspace
 
-Develop against backend commit 898a874 or a compatible API. The frontend branch stays separate. For a new checkout follow backend/README.md in the backend worktree for initial setup. Use Node 24 and pnpm 11 in the frontend directory.
+Develop against backend commit 2fca72b or a compatible API. The frontend branch stays separate. For a new checkout follow backend/README.md in the backend worktree for initial setup. Use Node 24 and pnpm 11 in the frontend directory.
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm dev --host 127.0.0.1 --port 5174 --strictPort
 pnpm test
 pnpm build
 ```
 
 Vite forwards /api to http://127.0.0.1:8000. Set LABELFORGE_API_TARGET in .env.local to change that server. In production proxy /api on the same origin.
+
+### First setup for 400 real images
+
+Skip this section for an already imported demo. Use the backend virtual environment and MySQL 8.0.30+ from the backend setup guide. Install the requirements from both `backend/requirements.txt` and `data/requirements.txt`. These examples assume sibling worktrees and a bundle at `DatabaseProject-LabelForge/data/build`. Follow [data preparation](../data/README.md) if the bundle is missing. Never copy private CSVs or review sheets into the frontend.
+
+Create a fresh schema once in MySQL on the intended server. Preserve existing databases and back up the backend's ignored `.env` and `.local/demo-accounts.md` privately before switching. The activation script updates both files.
+
+```sql
+CREATE DATABASE labelforge_400_demo CHARACTER SET utf8mb4;
+```
+
+Run in a new PowerShell window starting in `frontend`. Change 33306 to 3306 for a default MySQL installation. The image root contains the `images` subdirectory. Import and serving must use the same bundle.
+
+```powershell
+$bundle = (Resolve-Path ../data/build).Path.Replace('\','/')
+Set-Location ../../LabelForge-backend
+$py = ".venv/Scripts/python.exe"
+$env:LF_DB_PORT = "33306"
+$env:LF_DB_USER = "root"
+try {
+    $env:LF_DB_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "MySQL password" -AsSecureString)).Password
+    & $py -m data.import_dataset --database labelforge_400_demo --bundle $bundle --init-schema
+    if ($LASTEXITCODE) { throw "Import failed" }
+    & $py -m data.seed_workflow --database labelforge_400_demo --bundle $bundle
+    if ($LASTEXITCODE) { throw "Workflow seed failed" }
+} finally {
+    Remove-Item Env:LF_DB_PASSWORD, Env:LF_DB_USER -ErrorAction SilentlyContinue
+}
+& $py -m backend.setup_dev --port 33306 --database labelforge_400_demo --image-root $bundle --activate-demo-logins
+```
+
+Start or restart FastAPI after activation. Use the generated local passwords for `admin`, `manager`, `alice`, `bao`, `chi` and `reviewer` at `@example.invalid`. The separate `--seed-demo` option creates 12 color samples across two datasets and uses `@example.test`. Keep these in separate schemas and image directories.
 
 ### Restart this Windows demo
 
@@ -38,9 +69,9 @@ Set-Location ../../LabelForge-backend
 pnpm dev --host 127.0.0.1 --port 5174 --strictPort
 ```
 
-Open http://127.0.0.1:5174 and sign in using the generated backend .local/demo-accounts.md file. Keep .local and .env private. The seed uses generated color samples in two datasets (10 and 2 images), separate from the 400-photo prototype below.
+Open http://127.0.0.1:5174 and sign in using the generated backend .local/demo-accounts.md file. Keep .local and .env private. The live UI gets all image states and labels from FastAPI. No prototype sync step is needed.
 
-The optional read-only integration test expects a fresh demo with V1 and V2, the six roles/accounts and the two original datasets. Run before changing demo data.
+The optional read-only integration test detects the seed from the generated account file. It expects six accounts, V1 and V2, and either one 400-image dataset with 12 labels or the original two color datasets. It checks all 400 PNG responses on the photo seed. Run before changing demo data. Set `LF_DEMO_PORT` only if the local frontend uses a different port. Without `LF_DEMO_ACCOUNTS`, the integration test is skipped.
 
 ```powershell
 $env:LF_DEMO_ACCOUNTS="../../LabelForge-backend/.local/demo-accounts.md"
@@ -87,16 +118,12 @@ The app opens as the demo manager. Navigation switches demo roles automatically.
 
 ## Demo walkthrough with the team seed
 
-1. Sign in as the manager. On Dashboard, check all six states. Switch datasets in the header. Image #1 in each dataset has its own content and status.
+1. Sign in as the manager. On Dashboard, confirm 400 images. The original bundle without verified references starts with 359 approved, 11 in review, 10 in progress, 10 assigned and 10 vacant. The color demo also has unassigned images and supports switching datasets.
 2. Open Images for thumbnails. Assignments shows the list view. Search by image number and filter by workflow or assignee. Manage opens pairing, cancellation, replacement and history. Register a verified reference only before assigning work.
-3. Compare versions defaults to the two most recent releases in chronological order. In the original demo V1 to V2, image 1 changes and image 3 is added. Download each frozen CSV from Versions.
-4. Analytics covers the current project. The inclusive UTC date range applies to submissions, reviews and reference checks. Current backlog counts are independent of the date filter.
-5. Sign in separately as Alice or Bao. The pending queue only contains the current user's work. Use arrow keys to move, keys 1–9 for choices, and zoom controls to inspect the image. Selections are drafts until confirmed. Leaving the queue clears drafts.
+3. Compare versions defaults to the two most recent releases in chronological order. For the photo bundle with no verified references, image 2 changes, image 4 is removed and image 400 is added. Download each frozen CSV from Versions.
+4. Analytics covers the current project. The inclusive UTC date range applies to submissions, reviews and reference checks. Current backlog counts are independent of the date filter. Reference accuracy requires verified items and completed checks. Never use source suggestions as verified answers.
+5. Sign in separately as Alice or Bao. The pending queue only contains the current user's work. Use arrow keys to move, keys 1–9, 0, - and = for the first 12 choices, and zoom controls to inspect the image. Selections are drafts until confirmed. Drafts survive page changes and in-app refresh within the same login. Sign-out, session expiry and browser reload clear them. Chi starts with no pending tasks in the photo seed.
 6. As reviewer, inspect both annotations and give a reason for the decision. Corrections lists approved images. Reopening one creates a case. The old release remains unchanged.
 7. Administrators can create and deactivate accounts, grant and revoke project roles, and inspect the audit trail. Search and filter the current batch of up to 500 entries. Older events fetches the next batch.
 
 Use a disposable database for any live submission, approval or publication. The read-only presentation can use the seeded workflow as-is. Sign out before switching accounts. Browser refresh clears the session.
-
-## Switching to the team's full dataset
-
-Use the team's configured API and matching image root. The browser does not join local filenames with database IDs. The importer and demo workflow in the data directory use different accounts from the quick seed. Confirm usable demo logins before switching. If the API is remote, use HTTPS, point LABELFORGE_API_TARGET at its origin without the /api suffix, then restart Vite.

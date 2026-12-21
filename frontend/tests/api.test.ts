@@ -92,9 +92,14 @@ test(
   { skip: !process.env.LF_DEMO_ACCOUNTS },
   async (t) => {
     const accounts = readFileSync(process.env.LF_DEMO_ACCOUNTS!, "utf8");
+    const photos = accounts.includes("manager@example.invalid");
+    const domain = photos ? "@example.invalid" : "@example.test";
+    t.after(logout);
+    const port = Number(process.env.LF_DEMO_PORT ?? 5174);
+    assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
     const real = globalThis.fetch;
     t.mock.method(globalThis, "fetch", (path: string, opts: RequestInit) =>
-      real("http://127.0.0.1:5174" + path, opts),
+      real("http://127.0.0.1:" + port + path, opts),
     );
     for (const name of [
       "manager",
@@ -104,11 +109,12 @@ test(
       "reviewer",
       "admin",
     ]) {
-      const email = name + "@example.test";
+      const email = name + domain;
       const password = accounts
         .split("\n")
-        .find((l) => l.includes(email))!
-        .split(String.fromCharCode(96))[3];
+        .find((l) => l.includes(email))
+        ?.split("`")[3];
+      assert.ok(password, "Missing local credentials for " + email);
       await login(email, password);
       const signal = new AbortController().signal;
       const { me, projects } = await session(signal);
@@ -123,31 +129,74 @@ test(
           "/projects/" + projects[0].project_id + "/datasets",
         )
       ).map((d) => ({ ...d, project_role: projects[0].project_role }));
-      assert.equal(datasets.length, 2);
+      assert.equal(datasets.length, photos ? 1 : 2);
       const [d, other] = datasets;
       const view = await loadView(d, signal);
-      console.log(name, view.role, view.rows.length);
+      const expectedRole =
+        name === "manager"
+          ? "MANAGER"
+          : name === "reviewer"
+            ? "REVIEWER"
+            : "ANNOTATOR";
+      assert.equal(view.role, expectedRole);
+      t.diagnostic(name + " " + view.role + " " + view.rows.length);
       if (view.role === "MANAGER") {
         assert.deepEqual(
           new Set(view.rows.map((r) => r.workflow_status)),
-          new Set(statuses),
+          new Set(statuses.filter((s) => !photos || s !== "UNASSIGNED")),
         );
-        assert.equal((await loadView(other, signal)).rows.length, 2);
+        assert.equal(view.rows.length, photos ? 400 : 10);
+        assert.equal(view.labels.length, photos ? 12 : 3);
+        if (!photos)
+          assert.equal((await loadView(other, signal)).rows.length, 2);
+        if (photos) {
+          assert.equal(new Set(view.rows.map((r) => r.image_no)).size, 400);
+          for (let i = 0; i < view.rows.length; i += 5) {
+            await Promise.all(
+              view.rows.slice(i, i + 5).map(async (row) => {
+                const response = await transport(
+                  imagePath(d, row.image_no) + "/content",
+                );
+                assert.equal(response.headers.get("content-type"), "image/png");
+                const png = new Uint8Array(await response.arrayBuffer());
+                assert.deepEqual(
+                  [...png.slice(0, 8)],
+                  [137, 80, 78, 71, 13, 10, 26, 10],
+                );
+              }),
+            );
+          }
+        }
         const root = "/datasets/" + d.dataset_id + "/versions";
-        const changes = await request<{ kind: string }[]>(
+        const changes = await request<{ kind: string; image_no: number }[]>(
           root + "/compare?before=1&after=2",
         );
         assert.ok(
           changes.some((c) => c.kind === "CHANGED") &&
             changes.some((c) => c.kind === "ADDED"),
         );
+        if (photos) {
+          assert.deepEqual(changes.map((c) => c.kind).sort(), [
+            "ADDED",
+            "CHANGED",
+            "REMOVED",
+          ]);
+          assert.equal(new Set(changes.map((c) => c.image_no)).size, 3);
+        }
         assert.ok((await (await transport(root + "/1/csv")).blob()).size > 0);
         await request(root);
         await request("/projects/" + d.project_id + "/analytics");
         await request("/datasets/" + d.dataset_id + "/reviews?open_only=false");
       }
-      if (view.role === "ANNOTATOR")
+      if (view.role === "ANNOTATOR") {
         assert.ok(view.rows.every((r) => r.label_id === null));
+        for (const resource of ["references", "images", "reviews"]) {
+          await assert.rejects(
+            request("/datasets/" + d.dataset_id + "/" + resource),
+            { message: "403" },
+          );
+        }
+      }
       if (view.role === "REVIEWER") assert.ok(view.rows.length > 0);
       if (view.rows.length)
         assert.equal(

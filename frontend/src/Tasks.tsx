@@ -27,6 +27,7 @@ import {
   Paged,
   nameOf,
 } from "./ui";
+const shortcuts = "1234567890-=";
 type Queue = Exclude<View, { role: "MANAGER" }>;
 export type Drafts = Record<string, { label: number; reason: string }>;
 export function Tasks({
@@ -47,6 +48,7 @@ export function Tasks({
     const item = view.rows[j];
     return item
       ? [
+          d.project_id,
           d.dataset_id,
           item.image_no,
           "assignment_id" in item
@@ -87,8 +89,11 @@ export function Tasks({
         return;
       if (e.key === "ArrowLeft") change(index - 1);
       if (e.key === "ArrowRight") change(index + 1);
-      if (/^[1-9]$/.test(e.key) && labels[Number(e.key) - 1])
-        choose(labels[Number(e.key) - 1].label_id);
+      const i = e.key.length === 1 ? shortcuts.indexOf(e.key) : -1;
+      if (i >= 0 && labels[i]) {
+        e.preventDefault();
+        choose(labels[i].label_id);
+      }
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
@@ -179,9 +184,7 @@ export function Tasks({
               ready={() => loaded(true)}
             />
           </div>
-          <small>
-            ← → Navigate · 1–9 Select label · Drafts reset on leaving this page
-          </small>
+          <small>← → Navigate · Use the keys shown on labels to select</small>
         </section>
         <section>
           {review && (
@@ -206,6 +209,7 @@ export function Tasks({
             </>
           )}
           <h2>{review ? "Final decision" : "Choose a label"}</h2>
+          <small>Drafts stay until sign-out or browser reload.</small>
           <div className="stack label-list">
             {labels.map((l, j) => (
               <button
@@ -214,7 +218,7 @@ export function Tasks({
                 className={draft.label === l.label_id ? "selected" : ""}
                 onClick={() => choose(l.label_id)}
               >
-                {j < 9 && <kbd>{j + 1}</kbd>}
+                {shortcuts[j] && <kbd>{shortcuts[j]}</kbd>}
                 {l.label_name}
                 {draft.label === l.label_id && <Check />}
               </button>

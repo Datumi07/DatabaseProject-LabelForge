@@ -131,14 +131,19 @@
   justify-content: center;
 }
 .live .label-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  margin: 12px 0;
   gap: 8px;
 }
 .label-list button {
   justify-content: flex-start;
   text-align: left;
-  padding: 12px;
+  overflow-wrap: anywhere;
+  padding: 8px;
 }
 .label-list svg {
+  flex-shrink: 0;
   margin-left: auto;
 }
 kbd {

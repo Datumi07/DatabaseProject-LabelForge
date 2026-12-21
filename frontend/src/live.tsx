@@ -167,6 +167,7 @@ function Shell({
   exit: () => void;
   update: (s: { me: Account; projects: Project[] }) => void;
 }) {
+  const [drafts, saveDrafts] = useState<import("./Tasks").Drafts>({});
   const [pid, project] = useState(0),
     [did, dataset] = useState(0),
     [page, pick] = useState(""),
@@ -389,7 +390,14 @@ function Shell({
                 )}
               </section>
             ) : (
-              <Workspace d={d} page={current} go={go} refresh={refresh} />
+              <Workspace
+                drafts={drafts}
+                saveDrafts={saveDrafts}
+                d={d}
+                page={current}
+                go={go}
+                refresh={refresh}
+              />
             )}
           </div>
         </article>
@@ -416,17 +424,20 @@ function CatalogPane(props: Omit<Parameters<typeof Catalog>[0], "labels">) {
   );
 }
 function Workspace({
+  drafts,
+  saveDrafts,
   d,
   page,
   go,
   refresh,
 }: {
   d: Scope;
+  drafts: import("./Tasks").Drafts;
+  saveDrafts: (drafts: import("./Tasks").Drafts) => void;
   page: string;
   go: (s: string) => void;
   refresh: () => void;
 }) {
-  const [drafts, saveDrafts] = useState<import("./Tasks").Drafts>({});
   const [tick, set] = useState(0),
     [notice, say] = useState("");
   const { data: view, error } = useRead(d.dataset_id + ":" + tick, (s) =>
