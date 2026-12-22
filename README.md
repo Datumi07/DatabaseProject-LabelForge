@@ -1,4 +1,4 @@
-# Database Project COMP 3030/ LabelForge
+# LabelForge · COMP3030
 
 **Collaborative Image Annotation, Quality Control and Dataset Versioning**
 
@@ -9,9 +9,61 @@ Database design and implementation
 
 Two annotators label the same traffic sign as “No parking.” A reviewer later discovers that the correct label is “No stopping.” Which dataset release contains the error? Who corrected it, and can the team reproduce the original export?
 
-LabelForge will help computer vision teams manage independent labeling, resolve disagreements, audit matching submissions and publish versioned datasets. MySQL will preserve each original submission and every approval decision so a correction can appear in a new release without changing an earlier one.
+LabelForge helps computer vision teams manage independent labeling, resolve disagreements, audit matching submissions and publish versioned datasets. MySQL preserves each original submission and every approval decision so a correction can appear in a new release without changing an earlier one.
 
-The first release will support **single-label image classification**. Model training, automatic prediction and bounding-box editing are outside the project scope.
+The application supports **single-label image classification**. Model training, automatic prediction and bounding-box editing are outside the project scope.
+
+## Run LabelForge locally
+
+Use MySQL 8.0.30+ with InnoDB, Python 3.10+, Node 24 and pnpm 11. Start MySQL first. The commands below use Windows PowerShell and the default MySQL port 3306.
+
+| Goal | Where to start |
+| --- | --- |
+| Try the app without downloading photos | Follow the quick start below. |
+| Present the 400-image project | Follow step 1 below, then [import and activate the photo demo](backend/README.md#running-with-the-real-400-image-traffic-sign-demo) **instead of** step 2. Continue at step 3. |
+| Review the design | [Design document and task division](docs/design.md) · [ERD and keys](docs/erd-and-relational-schema.md) · [MySQL DDL](database/schema.sql) |
+| Reproduce the evaluation | [Project report](docs/report.md) · [Demo and Q&A](docs/demo.md) · [Tests](#run-the-release-tests) |
+
+### 1. Install dependencies
+
+```powershell
+git clone https://github.com/Datumi07/DatabaseProject-LabelForge.git
+cd DatabaseProject-LabelForge
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt -r data/requirements.txt
+cd frontend
+pnpm install --frozen-lockfile
+pnpm build
+cd ..
+```
+
+### 2. Create the small demo once
+
+Use a local MySQL administrator for setup. This command creates a database, configures three service accounts and generates six application logins. Use a dedicated development server. Setup can change passwords for existing service accounts with the same names.
+
+```powershell
+.venv\Scripts\python.exe -m backend.setup_dev --database labelforge_color_demo --seed-demo
+```
+
+The two datasets contain 10 and 2 color samples. The PNG files go under `data/demo`. Keep `.env`, `.local/demo-accounts.md` and private dataset files out of Git.
+
+### 3. Start the API and UI
+
+In the first terminal, from the repository root, run
+
+```powershell
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal at the repository root, run
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+cd frontend
+pnpm dev --host 127.0.0.1 --port 5174 --strictPort
+```
+
+Open [LabelForge](http://127.0.0.1:5174) and use the manager email and password from `.local/demo-accounts.md`. Open **Compare versions** to see V1 and V2. For later sessions, start MySQL and repeat only step 3. See [API setup](backend/README.md) and [frontend tests](frontend/README.md) for troubleshooting.
 
 ## Functional and Non-Functional Requirements
 
@@ -68,8 +120,8 @@ flowchart TD
 - **Integrity** — Concurrent submissions must never create duplicate reviews or conflicting current approvals.
 - **Access control** — Check project membership and role on every restricted operation. Use password hashing, parameterized queries and least-privilege database accounts.
 - **Reproducibility** — Re-exporting a published version must produce the same ordered CSV and checksum after later corrections.
-- **Performance** — Compare review queue latency and rows examined before and after adding the candidate review queue indexes. Use EXPLAIN ANALYZE on the same seeded workload.
-- **Portability** — Provide a Docker Compose setup, schema scripts, sample records and documented tests. Keep credentials and private datasets out of Git.
+- **Performance** — Compare review queue latency and rows examined with and without the review queue index. Use EXPLAIN ANALYZE on the same seeded workload.
+- **Portability** — Provide schema scripts, sample records and documented tests. Docker Compose remains a proposed extension. Keep credentials and private datasets out of Git.
 
 ## Database design
 
@@ -159,60 +211,31 @@ The [release tests](tests/test_releases.py) use synthetic records and image chec
 | `export_version()` | Reproducing an earlier release after a correction and detecting a checksum mismatch |
 | `compare_versions()` | Added, removed and changed images, including decision sources and label renames |
 
-### CSV test
-
-From the repository root, run the following command with Python 3.10+. With `LF_TEST_HOST` unset, one CSV test runs using the standard library and ten MySQL tests are skipped.
-
-```powershell
-python -m unittest discover -s tests -v
-```
-
 ### Full suite
 
-Use MySQL 8.0.30+ with InnoDB and strict SQL mode. Set `LF_TEST_PASSWORD` through the environment and adjust the connection settings below. The test account needs permission to create and drop a randomly named `lf_test_*` database, install the schema and run the tests. The suite loads [schema.sql](database/schema.sql), creates sample records, and drops its temporary database on completion.
+Install step 1 dependencies first. Use a disposable local MySQL instance. The [API tests](tests/test_api.py) create temporary users and grants, and both suites create temporary schemas. See [test privileges](backend/README.md). Keep these variables in a separate PowerShell window.
 
 ```powershell
-python -m pip install mysql-connector-python==9.4.0
 $env:LF_TEST_HOST = "127.0.0.1"
 $env:LF_TEST_PORT = "3306"
-$env:LF_TEST_USER = "labelforge_test"
-python -m unittest discover -s tests -v
+$env:LF_TEST_USER = Read-Host "Local MySQL test administrator"
+try {
+    $env:LF_TEST_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "Password" -AsSecureString)).Password
+    .venv\Scripts\python.exe -m unittest discover -s tests -v
+} finally {
+    Remove-Item Env:LF_TEST_PASSWORD, Env:LF_TEST_USER, Env:LF_TEST_HOST, Env:LF_TEST_PORT -ErrorAction SilentlyContinue
+}
 ```
 
-The integration tests also exercise database constraints directly, including cross-project label rejection, assignment cancellation and protection against image number reuse.
-
-## Set up a local project database
-
-For a persistent database, open the MySQL client from the repository root and load the schema once into an empty database.
-
-```sql
-CREATE DATABASE labelforge CHARACTER SET utf8mb4;
-USE labelforge;
-SOURCE database/schema.sql
-```
+Check the skipped count. Without `LF_TEST_HOST`, only the standalone CSV test runs. See [frontend tests](frontend/README.md) to exercise the running API through Vite.
 
 ## Tech stack
 
-| Component | Technology |
-| --- | --- |
-| Database | MySQL with InnoDB |
-| Backend | Python, MySQL Connector/Python, planned FastAPI routes |
-| Frontend | React, TypeScript, Recharts |
-| Image storage | Local volume with image paths and checksums in MySQL |
-| Testing and deployment | Python unittest, GitHub, planned Docker Compose setup |
-
-## Implementation status
-
-The repository includes the database schema, Python release functions and [tests](tests/test_releases.py). The [workflow procedures](docs/workflow.md) handle assignment, routing, review and audit events. Remaining work includes reporting views, FastAPI routes, React workspaces and Docker Compose setup. The [business rule matrix](docs/erd-and-relational-schema.md#3-business-rules-and-enforcement) describes the complete workflow design.
+React, TypeScript and Recharts provide the interface. FastAPI authenticates requests and calls MySQL through Connector/Python. InnoDB stores workflow history, file paths and digests. The API reads the PNGs from local storage and verifies their contents before serving them.
 
 ## Team Members and Roles
 
-- Đặng Tuấn Minh
-- Nguyễn Quý Tú
-- Ngô Văn Thắng
-- Nguyễn Đình Nam Khánh
-
-The team will document individual responsibilities in the design document due on 25 December 2026.
+See [task division](docs/design.md#task-division) for individual responsibilities.
 
 ## Project Timeline & Deadlines
 
@@ -226,7 +249,3 @@ The team will document individual responsibilities in the design document due on
 | **28 December** | **Final presentation and Q&A.** |
 
 **Demo goal.** Publish V1, correct a shared labeling error and publish V2. Show that the comparison identifies the corrected image and that exporting V1 again produces the original CSV checksum.
-
-## Local demo
-
-See the [PowerShell import and workflow guide](data/README.md#load-a-reviewed-demo-and-simulate-the-workflow) for a fresh demo database. The release unit tests remain independent of the photo bundle.
