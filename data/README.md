@@ -42,10 +42,15 @@ From the repository root in PowerShell, use a local setup account with DDL and r
 ```powershell
 python -m pip install -r data/requirements.txt
 $env:LF_DB_USER = Read-Host "MySQL user"
-$env:LF_DB_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "MySQL password" -AsSecureString)).Password
-python -m data.import_dataset --database labelforge_demo --init-schema
-python -m data.seed_workflow --database labelforge_demo
-Remove-Item Env:LF_DB_PASSWORD
+try {
+    $env:LF_DB_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "MySQL password" -AsSecureString)).Password
+    python -m data.import_dataset --database labelforge_demo --init-schema
+    if ($LASTEXITCODE) { throw "Import failed. Check the schema and bundle before continuing." }
+    python -m data.seed_workflow --database labelforge_demo
+    if ($LASTEXITCODE) { throw "Workflow seed failed. Inspect the output before retrying." }
+} finally {
+    Remove-Item Env:LF_DB_PASSWORD, Env:LF_DB_USER -ErrorAction SilentlyContinue
+}
 ```
 
 Check each command succeeds before continuing. Host defaults to 127.0.0.1, port to 3306. Override LF_DB_HOST and LF_DB_PORT if necessary. Add --bundle path/to/build to both commands for a different folder. Use the **same** reviewed folder on every machine. Neither the reviewed images nor the answer keys are in Git.
