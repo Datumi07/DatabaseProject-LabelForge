@@ -69,7 +69,7 @@ def load_env_config(host: str, port: int, database: str, image_root: str | None 
         config["LF_IMAGE_ROOT"] = image_root
     else:
         config.setdefault("LF_IMAGE_ROOT", "data/build")
-    config.setdefault("LF_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    config.setdefault("LF_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174")
     for secret_key in ("LF_DB_PASSWORD", "LF_WORKFLOW_PASSWORD", "LF_PUBLISHER_PASSWORD"):
         if not config.get(secret_key):
             config[secret_key] = secrets.token_urlsafe(24)

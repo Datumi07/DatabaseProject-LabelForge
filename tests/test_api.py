@@ -18,6 +18,7 @@ class ApiTests(unittest.TestCase):
         from PIL import Image
         from backend.auth import passwords
         from backend.main import app
+        from backend.setup_dev import provision_users
 
         name = "lf_test_" + uuid4().hex
         user = os.environ["LF_TEST_USER"]
@@ -37,9 +38,27 @@ class ApiTests(unittest.TestCase):
             pass
         env = {"LF_DB_NAME": name, "LF_DB_HOST": host, "LF_DB_PORT": port,
                "LF_JWT_SECRET": secrets.token_hex(32)}
-        for key in ("DB", "WORKFLOW", "PUBLISHER"):
-            env[f"LF_{key}_USER"] = user
-            env[f"LF_{key}_PASSWORD"] = password
+        suffix = uuid4().hex[:10]
+        svc_accounts = {
+            "DB": f"lf_t_db_{suffix}",
+            "WORKFLOW": f"lf_t_wf_{suffix}",
+            "PUBLISHER": f"lf_t_pub_{suffix}",
+        }
+        for key, svc_user in svc_accounts.items():
+            env[f"LF_{key}_USER"] = svc_user
+            env[f"LF_{key}_PASSWORD"] = secrets.token_urlsafe(24)
+        try:
+            provision_users(cursor, name, env)
+            for svc_user in svc_accounts.values():
+                for acct_host in ("localhost", "127.0.0.1"):
+                    cls.addClassCleanup(cursor.execute, f"DROP USER IF EXISTS `{svc_user}`@'{acct_host}'")
+        except mysql.connector.Error as err:
+            if err.errno in (1044, 1142, 1227) and os.getenv("LF_TEST_ALLOW_SHARED_USER") == "1":
+                for key in ("DB", "WORKFLOW", "PUBLISHER"):
+                    env[f"LF_{key}_USER"] = user
+                    env[f"LF_{key}_PASSWORD"] = password
+            else:
+                raise
         config = patch.dict(os.environ, env)
         config.start()
         cls.addClassCleanup(config.stop)
@@ -170,6 +189,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(report["confused_pairs"][0]["count"], 1)
 
     def test_reference_and_replacement(self):
+        self.api("manager", "POST", self.dataset + "/images/999/reference", 404,
+                 json={"verified_label_id": self.labels[0]})
         self.api("manager", "POST", self.image + "/reference", 204, json={"verified_label_id": self.labels[0]})
         self.assertEqual(self.api("manager", "GET", self.dataset + "/references"),
                          [{"dataset_id": int(self.dataset.split("/")[-1]), "image_no": 1, "verified_label_id": self.labels[0]}])
@@ -190,3 +211,61 @@ class ApiTests(unittest.TestCase):
         report = self.api("manager", "GET", self.project + "/analytics")
         self.assertEqual(report["reference_results"][0]["correct"], 1)
         self.assertIsNone(report["agreement_rate"])
+
+    def test_sole_manager_protection(self):
+        # manager (uid 1) is the sole active manager of self.project
+        self.api("manager", "DELETE", f"{self.project}/members/1", 409)
+        self.api("manager", "PUT", f"{self.project}/members/1", 409, json={"project_role": "REVIEWER"})
+
+        # Create second and third users; make second the sole active manager of a dedicated project
+        second = self.api("manager", "POST", "/users", 201,
+                          json={"email": f"mgr2-{uuid4().hex[:6]}@example.test", "password": secrets.token_urlsafe(16)})
+        third = self.api("manager", "POST", "/users", 201,
+                         json={"email": f"mgr3-{uuid4().hex[:6]}@example.test", "password": secrets.token_urlsafe(16)})
+        self.api("manager", "PUT", f"/users/{third['user_id']}/status", 204, json={"is_active": False})
+
+        other = self.api("manager", "POST", "/projects", 201, json={"name": "Protected", "audit_rate": 0})
+        other_path = f"/projects/{other['project_id']}"
+        self.api("manager", "PUT", f"{other_path}/members/{second['user_id']}", 204,
+                 json={"project_role": "MANAGER"})
+        self.api("manager", "DELETE", f"{other_path}/members/1", 204)
+
+        # Adding an INACTIVE manager does not satisfy the active-manager requirement
+        self.api("manager", "PUT", f"{other_path}/members/{third['user_id']}", 204,
+                 json={"project_role": "MANAGER"})
+        self.api("manager", "DELETE", f"{other_path}/members/{second['user_id']}", 409)
+        self.api("manager", "PUT", f"{other_path}/members/{second['user_id']}", 409,
+                 json={"project_role": "REVIEWER"})
+        resp = self.client.put(f"/api/users/{second['user_id']}/status", headers=self.headers["manager"],
+                               json={"is_active": False})
+        self.assertEqual(resp.status_code, 409)
+        self.assertIn("Assign another active manager", resp.json()["detail"])
+
+        # Activating the third manager allows deactivating the second, and then protects the third
+        self.api("manager", "PUT", f"/users/{third['user_id']}/status", 204, json={"is_active": True})
+        self.api("manager", "PUT", f"/users/{second['user_id']}/status", 204, json={"is_active": False})
+        self.api("manager", "DELETE", f"{other_path}/members/{third['user_id']}", 409)
+        self.api("manager", "PUT", f"{other_path}/members/{third['user_id']}", 409,
+                 json={"project_role": "ANNOTATOR"})
+
+    def test_reviewer_cannot_reopen_own_annotation(self):
+        for who, assignment in zip(("alice", "bao"), self.assign()):
+            self.api(who, "POST", self.image + "/annotations", 204,
+                     json={"assignment_id": assignment, "label_id": self.labels[0]})
+        self.assertEqual(self.api("manager", "GET", self.dataset + "/images")[0]["workflow_status"], "APPROVED")
+
+        # Promote alice (uid 2) to REVIEWER; she still cannot reopen an image she annotated
+        self.api("manager", "PUT", f"{self.project}/members/2", 204, json={"project_role": "REVIEWER"})
+        resp = self.client.post(f"/api{self.image}/corrections", headers=self.headers["alice"],
+                                json={"reason": "Recheck own submission"})
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.json()["detail"], "Annotators cannot review their own submissions")
+        self.assertEqual(self.api("manager", "GET", self.dataset + "/images")[0]["workflow_status"], "APPROVED")
+
+        # Independent reviewer (uid 4) can reopen; alice still cannot view or resolve that case
+        self.api("reviewer", "POST", self.image + "/corrections", 204, json={"reason": "Independent check"})
+        self.assertEqual(self.api("alice", "GET", self.dataset + "/reviews"), [])
+        self.api("alice", "POST", f"{self.image}/reviews/1/resolve", 403,
+                 json={"label_id": self.labels[1], "reason": "Self resolve attempt"})
+        self.api("reviewer", "POST", f"{self.image}/reviews/1/resolve", 204,
+                 json={"label_id": self.labels[1], "reason": "Corrected independently"})

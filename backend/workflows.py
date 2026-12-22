@@ -97,7 +97,7 @@ def register_reference(dataset_id: Id, image_no: Number, body: Reference, db: DB
     """Register a hidden answer before any assignments exist."""
     with transaction(db):
         access(db, actor, dataset_id=dataset_id, roles=("MANAGER",), active=True)
-        one(db, "SELECT image_no FROM Image WHERE dataset_id=%s AND image_no=%s FOR UPDATE",
+        one(db, "SELECT image_no FROM Image WHERE dataset_id=%s AND image_no=%s FOR SHARE",
             (dataset_id, image_no))
         execute(db, "INSERT INTO ReferenceItem(dataset_id,image_no,verified_label_id) VALUES(%s,%s,%s)",
                 (dataset_id, image_no, body.verified_label_id))
@@ -181,6 +181,11 @@ def resolve_review(dataset_id: Id, image_no: Number, case_no: Number, body: Deci
 
 
 @router.post(IMAGE + "/corrections", status_code=204)
-def reopen_review(dataset_id: Id, image_no: Number, body: Reason, actor: Actor):
-    """Reviewer only. Opens a correction case on an approved image."""
+def reopen_review(dataset_id: Id, image_no: Number, body: Reason, db: DB, actor: Actor):
+    """Reviewer only. Opens a correction case on an approved image they did not annotate."""
+    with transaction(db):
+        if rows(db, """SELECT 1 FROM Assignment a JOIN Annotation n USING(assignment_id)
+                       WHERE a.dataset_id=%s AND a.image_no=%s AND a.annotator_id=%s FOR SHARE""",
+                (dataset_id, image_no, actor.user_id)):
+            raise HTTPException(403, "Annotators cannot review their own submissions")
     workflow("sp_reopen_review", dataset_id, image_no, actor.user_id, body.reason)

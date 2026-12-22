@@ -26,11 +26,42 @@ def create_user(body: NewUser, db: DB, admin: Admin) -> User:
     return User(user_id=user_id, email=body.email, is_admin=False, is_active=True)
 
 
+def require_remaining_manager(db, project_id: int, excluded_user_id: int) -> None:
+    """Lock project managers and ensure at least one other active manager remains."""
+    managers = rows(
+        db,
+        """SELECT p.name, m.user_id, u.is_active
+           FROM Project p
+           JOIN ProjectMember m USING (project_id)
+           JOIN AppUser u USING (user_id)
+           WHERE p.project_id = %s AND m.project_role = 'MANAGER'
+           ORDER BY m.user_id
+           FOR UPDATE""",
+        (project_id,),
+    )
+    if any(m["user_id"] == excluded_user_id for m in managers):
+        if not any(m["user_id"] != excluded_user_id and m["is_active"] for m in managers):
+            raise HTTPException(
+                409,
+                f"Assign another active manager to {managers[0]['name']} before changing this account.",
+            )
+
+
 @admin_routes.put("/users/{user_id}/status", status_code=204)
 def change_account(user_id: Id, body: AccountStatus, db: DB, admin: Admin):
     if user_id == admin.user_id and not body.is_active:
         raise HTTPException(409, "Cannot deactivate your own account")
     with transaction(db):
+        if not body.is_active:
+            managed = rows(
+                db,
+                """SELECT project_id FROM ProjectMember
+                   WHERE user_id=%s AND project_role='MANAGER'
+                   ORDER BY project_id FOR SHARE""",
+                (user_id,),
+            )
+            for item in managed:
+                require_remaining_manager(db, item["project_id"], user_id)
         one(db, "SELECT user_id FROM AppUser WHERE user_id=%s FOR UPDATE", (user_id,))
         execute(db, "UPDATE AppUser SET is_active=%s WHERE user_id=%s", (body.is_active, user_id))
 
@@ -103,14 +134,21 @@ def members(project_id: Id, db: DB, actor: Actor) -> list[Member]:
 
 @router.put("/projects/{project_id}/members/{user_id}", status_code=204)
 def grant(project_id: Id, user_id: Id, body: Grant, db: DB, admin: Admin):
-    execute(db, """INSERT INTO ProjectMember(project_id,user_id,project_role) VALUES(%s,%s,%s)
-                   ON DUPLICATE KEY UPDATE project_role=%s""",
-            (project_id, user_id, body.project_role, body.project_role))
+    with transaction(db):
+        if body.project_role != "MANAGER":
+            require_remaining_manager(db, project_id, user_id)
+        else:
+            rows(db, "SELECT user_id FROM AppUser WHERE user_id=%s FOR SHARE", (user_id,))
+        execute(db, """INSERT INTO ProjectMember(project_id,user_id,project_role) VALUES(%s,%s,%s)
+                       ON DUPLICATE KEY UPDATE project_role=%s""",
+                (project_id, user_id, body.project_role, body.project_role))
 
 
 @router.delete("/projects/{project_id}/members/{user_id}", status_code=204)
 def revoke(project_id: Id, user_id: Id, db: DB, admin: Admin):
-    execute(db, "DELETE FROM ProjectMember WHERE project_id=%s AND user_id=%s", (project_id, user_id))
+    with transaction(db):
+        require_remaining_manager(db, project_id, user_id)
+        execute(db, "DELETE FROM ProjectMember WHERE project_id=%s AND user_id=%s", (project_id, user_id))
 
 
 @router.get("/projects/{project_id}/datasets")
