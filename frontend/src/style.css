@@ -250,8 +250,7 @@ section {
 }
 .cards,
 .charts,
-.workspace,
-.choices {
+.workspace {
   display: grid;
   gap: 18px;
   grid-template-columns: repeat(4, 1fr);
@@ -406,14 +405,6 @@ form {
     radial-gradient(#d8ddeb 1px, transparent 1px) 0 0/15px 15px,
     #f4f6fb;
 }
-.choices {
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 18px 0;
-}
-.choices button {
-  padding: 12px 5px;
-}
 textarea,
 .wide {
   width: 100%;
@@ -533,38 +524,15 @@ textarea {
     padding: 4px 6px;
   }
 }
-.sign-photo,
-.photo-grid img,
-.large-photo {
+.photo-grid img {
   display: block;
   width: 100%;
   object-fit: contain;
   border-radius: 6px;
 }
-.thumb .sign-photo {
-  height: 32px;
-}
-.canvas .sign-photo {
-  max-height: 60vh;
-}
-.preview {
-  margin-bottom: 20px;
-}
-.strip,
 .photo-grid {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-}
-.strip {
-  margin-top: 12px;
-}
-.strip .sign-photo,
-.photo-grid img {
-  background: #edf0f7;
-  aspect-ratio: 1;
-}
-.photo-grid {
   grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));
 }
 .photo-grid button {
@@ -583,11 +551,6 @@ dialog {
 dialog::backdrop {
   background: #0e1739aa;
 }
-.large-photo {
-  height: min(45vh, 360px);
-  margin: 16px auto;
-  background: #f5f6fb;
-}
 footer {
   color: var(--muted);
   font-size: 12px;
@@ -597,14 +560,7 @@ footer {
 footer a {
   color: var(--accent);
 }
-.choices button {
-  line-height: 1.45;
-  padding: 10px 8px;
-}
 @media (max-width: 700px) {
-  .strip {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
   .photo-grid {
     grid-template-columns: 1fr 1fr;
   }

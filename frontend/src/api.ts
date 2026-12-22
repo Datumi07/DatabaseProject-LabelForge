@@ -7,10 +7,7 @@ export const statuses = [
   "APPROVED",
 ] as const;
 export type Role = "ANNOTATOR" | "REVIEWER" | "MANAGER";
-export type Scope = {
-  dataset_id: number;
-  project_id: number;
-  name: string;
+export type Scope = Dataset & {
   project_role: Role;
 };
 export type Label = {
@@ -51,7 +48,52 @@ export type View = { labels: Label[] } & (
   | { role: "ANNOTATOR"; rows: Task[]; done: number }
   | { role: "REVIEWER"; rows: Review[] }
 );
-export class HttpError extends Error {}
+export const archivedMessage =
+  "This dataset is archived. Labeling is disabled. Select an active dataset or ask a manager to restore this one.";
+export class HttpError extends Error {
+  detail?: string;
+  constructor(status: string, detail?: string) {
+    super(status);
+    this.detail = detail;
+  }
+}
+function explain(detail: unknown, status: number, method: string) {
+  if (status === 422 && Array.isArray(detail)) {
+    return detail
+      .map((e) => {
+        if (typeof e?.msg !== "string" || !Array.isArray(e.loc)) return "";
+        const field = String(e.loc.at(-1) ?? "Field").replaceAll("_", " ");
+        return field + ": " + e.msg;
+      })
+      .filter(Boolean)
+      .join(" ");
+  }
+  if (status === 403) {
+    if (detail === "Expected own live assignment")
+      return "You can only submit a task currently assigned to you. Refresh your queue.";
+    if (detail === "Annotators cannot review their own submissions")
+      return detail + ".";
+    if (detail === "Administrator required")
+      return "Only an administrator can perform this action.";
+    if (detail === "Dataset manager required")
+      return "Only a dataset manager can perform this action.";
+    return "You do not have permission for this action. Ask a project manager to check your role.";
+  }
+  if (
+    status === 409 &&
+    detail === "Duplicate, referenced or conflicting record. Refresh and retry."
+  ) {
+    return method === "DELETE"
+      ? "This record may still be in use. Check linked records before deleting it."
+      : "A record may already exist or have changed. Check the name and refresh before retrying.";
+  }
+  if (
+    [404, 409, 413, 422].includes(status) &&
+    typeof detail === "string" &&
+    detail.length <= 250
+  )
+    return detail;
+}
 let token = "";
 export const logout = () => {
   token = "";
@@ -81,7 +123,26 @@ export async function transport(
       logout();
       globalThis.window?.dispatchEvent(new Event("session-expired"));
     }
-    throw new HttpError(String(response.status));
+    const data = await response.json().catch(() => null);
+    // Stored procedures return the same 403 for a lost role and a newly archived dataset.
+    const dataset = path.match(/^\/datasets\/(\d+)\//);
+    if (
+      response.status === 403 &&
+      dataset &&
+      (method !== "GET" || path.endsWith("/tasks")) &&
+      auth === token
+    ) {
+      const current = await request<Dataset>(
+        "/datasets/" + dataset[1],
+        signal,
+      ).catch(() => null);
+      if (current?.status === "ARCHIVED")
+        throw new HttpError("403", archivedMessage);
+    }
+    throw new HttpError(
+      String(response.status),
+      explain(data?.detail, response.status, method),
+    );
   }
   return response;
 }
@@ -93,6 +154,41 @@ export async function request<T>(
 ): Promise<T> {
   const response = await transport(path, signal, body, method);
   return response.status === 204 ? (undefined as T) : response.json();
+}
+export async function saveLabel(
+  project: number,
+  id: number,
+  name: string,
+  active: boolean,
+) {
+  const base = "/projects/" + project + "/labels";
+  try {
+    await request(
+      id ? base + "/" + id : base,
+      undefined,
+      { label_name: name, is_active: active },
+      id ? "PUT" : "POST",
+    );
+  } catch (error) {
+    if (error instanceof HttpError && error.message === "409") {
+      // MySQL's generic conflict also covers non-duplicate errors. Check the latest catalog.
+      const labels = await request<Label[]>(base).catch(() => []);
+      if (
+        labels.some(
+          (l) =>
+            l.label_id !== id &&
+            l.label_name.localeCompare(name, "en", {
+              sensitivity: "accent",
+            }) === 0,
+        )
+      )
+        throw new HttpError(
+          "409",
+          "A label with this name already exists in this project. Choose a different name.",
+        );
+    }
+    throw error;
+  }
 }
 export async function login(email: string, password: string) {
   const data = await request<{ access_token: string }>(
@@ -147,6 +243,8 @@ function valid(n: unknown) {
   return Number.isSafeInteger(n) && Number(n) > 0;
 }
 export async function loadView(d: Scope, signal: AbortSignal): Promise<View> {
+  if (d.status !== "ACTIVE" && d.project_role === "ANNOTATOR")
+    throw new HttpError("409", archivedMessage);
   const root = "/datasets/" + d.dataset_id;
   const labels = await request<Label[]>(
     "/projects/" + d.project_id + "/labels",
@@ -206,6 +304,7 @@ export function sendDecision(
   label: number,
   reason: string,
 ) {
+  if (d.status !== "ACTIVE") throw new HttpError("409", archivedMessage);
   if (
     view.role !== d.project_role ||
     view.role === "MANAGER" ||
@@ -234,8 +333,74 @@ export function message(error: unknown) {
     "409": "Data changed. Refresh before retrying.",
     "413": "PNG exceeds the 10 MiB limit.",
     "422": "Check the submitted fields.",
+    "503": "Service temporarily unavailable. Try again later.",
   };
   return error instanceof HttpError
-    ? (messages[error.message] ?? "Server error. Refresh the workspace.")
+    ? error.detail ||
+        messages[error.message] ||
+        "Server error. Refresh the workspace."
     : "Could not load data. Check the API connection.";
+}
+
+export type Member = {
+  user_id: number;
+  email: string;
+  project_role: string;
+  is_active: boolean;
+};
+
+export function protectedManager(members: Member[]) {
+  const managers = members.filter((m) => m.project_role === "MANAGER");
+  const active = managers.filter((m) => m.is_active);
+  if (active.length === 1) return active[0].user_id;
+  if (managers.length === 1) return managers[0].user_id;
+}
+
+// Deactivation applies to every project, even when another project is selected.
+export async function checkManagerAccess(userId: number, projectId?: number) {
+  const projects = projectId
+    ? [{ project_id: projectId, name: "this project" }]
+    : await request<Pick<Project, "project_id" | "name">[]>("/admin/projects");
+  for (const project of projects) {
+    const members = await request<Member[]>(
+      "/projects/" + project.project_id + "/members",
+    );
+    if (protectedManager(members) === userId)
+      throw new HttpError(
+        "409",
+        "Assign another active manager to " +
+          project.name +
+          " before changing this account.",
+      );
+  }
+}
+
+export async function correctionCandidates(
+  d: Scope,
+  reviewerId: number,
+  signal: AbortSignal,
+) {
+  if (
+    d.project_role !== "REVIEWER" ||
+    !valid(reviewerId) ||
+    d.status !== "ACTIVE"
+  )
+    throw new HttpError(
+      "403",
+      "An active dataset and a reviewer role are required.",
+    );
+  const path = "/datasets/" + d.dataset_id + "/images?status=APPROVED";
+  const [approved, own] = await Promise.all([
+    request<State[]>(path, signal),
+    request<State[]>(path + "&annotator_id=" + reviewerId, signal),
+  ]);
+  const excluded = new Set(
+    own.filter((r) => r.dataset_id === d.dataset_id).map((r) => r.image_no),
+  );
+  return approved.filter(
+    (r) =>
+      r.dataset_id === d.dataset_id &&
+      r.workflow_status === "APPROVED" &&
+      !excluded.has(r.image_no),
+  );
 }

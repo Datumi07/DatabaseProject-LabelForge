@@ -2,6 +2,10 @@ import { useState } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import {
   request,
+  checkManagerAccess,
+  protectedManager,
+  saveLabel,
+  HttpError,
   type Dataset,
   type Project,
   type Label,
@@ -41,7 +45,7 @@ export function Catalog({
   const [q, set] = useState(""),
     [editing, edit] = useState<Entry>(),
     [deleting, remove] = useState<Entry>();
-  const { busy, error, run } = useAction();
+  const { busy, error, run, clearError } = useAction();
   const projectsPage = kind === "Projects",
     isLabel = kind === "Labels";
   const noun = kind.slice(0, -1).toLowerCase();
@@ -138,7 +142,12 @@ export function Catalog({
       {editing && (
         <Modal
           title={(editing.id ? "Edit " : "New ") + noun}
-          close={() => !busy && edit(undefined)}
+          close={() => {
+            if (!busy) {
+              clearError();
+              edit(undefined);
+            }
+          }}
         >
           <form
             className="stack"
@@ -147,22 +156,23 @@ export function Catalog({
               const f = new FormData(e.currentTarget),
                 name = String(f.get("name")).trim(),
                 active = f.has("active");
-              const body = isLabel
-                ? { label_name: name, is_active: active }
-                : {
-                    name,
-                    status: active ? "ACTIVE" : "ARCHIVED",
-                    ...(projectsPage
-                      ? { audit_rate: Number(f.get("rate")) / 100 }
-                      : {}),
-                  };
               run(async () => {
-                await request(
-                  path(editing.id),
-                  undefined,
-                  body,
-                  editing.id ? "PUT" : "POST",
-                );
+                if (!name)
+                  throw new HttpError("422", "Enter a " + noun + " name.");
+                if (isLabel) await saveLabel(pid, editing.id, name, active);
+                else
+                  await request(
+                    path(editing.id),
+                    undefined,
+                    {
+                      name,
+                      status: active ? "ACTIVE" : "ARCHIVED",
+                      ...(projectsPage
+                        ? { audit_rate: Number(f.get("rate")) / 100 }
+                        : {}),
+                    },
+                    editing.id ? "PUT" : "POST",
+                  );
                 refresh();
               });
             }}
@@ -209,7 +219,12 @@ export function Catalog({
       {deleting && (
         <Modal
           title={"Delete " + deleting.name + "?"}
-          close={() => !busy && remove(undefined)}
+          close={() => {
+            if (!busy) {
+              clearError();
+              remove(undefined);
+            }
+          }}
         >
           <p>
             This permanently deletes an unused {noun}.{" "}
@@ -397,6 +412,7 @@ function MemberTable({
     id ? "/projects/" + id + "/members" : "/users",
   );
   if (!members.data) return <Pending error={members.error} />;
+  const lastManager = id ? protectedManager(members.data) : undefined;
   return (
     <>
       {error && <p role="alert">{error}</p>}
@@ -406,10 +422,15 @@ function MemberTable({
             <td>{u.email}</td>
             <td>
               <button
-                disabled={busy || u.user_id === me.user_id}
+                disabled={
+                  busy ||
+                  u.user_id === me.user_id ||
+                  (u.is_active && u.user_id === lastManager)
+                }
                 onClick={() => {
                   if (confirm("Change access for " + u.email + "?"))
                     run(async () => {
+                      if (u.is_active) await checkManagerAccess(u.user_id);
                       await request(
                         "/users/" + u.user_id + "/status",
                         undefined,
@@ -426,7 +447,7 @@ function MemberTable({
             <td>
               {id && (
                 <select
-                  disabled={busy}
+                  disabled={busy || u.user_id === lastManager}
                   aria-label={"Role of " + u.email}
                   value={
                     members.data?.find((m) => m.user_id === u.user_id)
@@ -436,6 +457,8 @@ function MemberTable({
                     const role = e.target.value;
                     if (confirm("Change membership for " + u.email + "?"))
                       run(async () => {
+                        if (role !== "MANAGER")
+                          await checkManagerAccess(u.user_id, id);
                         await request(
                           "/projects/" + id + "/members/" + u.user_id,
                           undefined,
@@ -451,6 +474,12 @@ function MemberTable({
                     <option key={r}>{r}</option>
                   ))}
                 </select>
+              )}
+              {u.user_id === lastManager && (
+                <small>
+                  Assign another active manager before removing access or
+                  changing this role.
+                </small>
               )}
             </td>
           </tr>

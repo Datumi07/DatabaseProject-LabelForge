@@ -8,6 +8,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import {
+  correctionCandidates,
   sendDecision,
   imagePath,
   request,
@@ -22,7 +23,7 @@ import {
   SearchBox,
   Pending,
   useAction,
-  useGet,
+  useRead,
   Table,
   Paged,
   nameOf,
@@ -291,16 +292,18 @@ export function Tasks({
   );
 }
 export function Corrections({
+  reviewerId,
   d,
   view,
   refresh,
 }: {
+  reviewerId: number;
   d: Scope;
   view: View;
   refresh: () => void;
 }) {
-  const { data, error } = useGet<State[]>(
-    "/datasets/" + d.dataset_id + "/images?status=APPROVED",
+  const { data, error } = useRead(d.dataset_id + "/" + reviewerId, (signal) =>
+    correctionCandidates(d, reviewerId, signal),
   );
   const [q, set] = useState(""),
     [row, pick] = useState<State>(),
@@ -309,6 +312,7 @@ export function Corrections({
   if (!data) return <Pending error={error} />;
   return (
     <section>
+      <p>Only approved images you did not annotate can be reopened.</p>
       <SearchBox value={q} set={set} hint="Find approved image" />
       <Paged
         key={q}

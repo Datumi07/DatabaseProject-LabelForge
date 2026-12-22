@@ -286,3 +286,11 @@ summary {
     font-size: 25px;
   }
 }
+
+.live .archive-note {
+  border-left: 4px solid #a96004;
+  background: #fff8e9;
+  color: #713f12;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}

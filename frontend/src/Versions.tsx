@@ -50,7 +50,7 @@ export function Versions({
         <h2>{data.length} published versions</h2>
         <button
           className="primary"
-          disabled={action.busy}
+          disabled={action.busy || d.status !== "ACTIVE"}
           onClick={() => {
             if (
               confirm(
