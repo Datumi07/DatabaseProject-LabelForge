@@ -1,0 +1,185 @@
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query
+
+from .auth import Actor, Admin, access, passwords
+from .db import DB, execute, one, rows, transaction
+from .schemas import (
+    AccountStatus, Dataset, DatasetInput, Grant, Id, Label, LabelInput, LogEntry,
+    Member, MyProject, NewUser, Project, ProjectInput, User,
+)
+
+router = APIRouter()
+admin_routes = APIRouter(tags=["Administration"])
+MANAGER = ("MANAGER",)
+
+
+@admin_routes.get("/users")
+def users(db: DB, admin: Admin) -> list[User]:
+    return rows(db, "SELECT user_id,email,is_admin,is_active FROM AppUser ORDER BY user_id")
+
+
+@admin_routes.post("/users", status_code=201)
+def create_user(body: NewUser, db: DB, admin: Admin) -> User:
+    user_id = execute(db, "INSERT INTO AppUser(email,password_hash) VALUES(%s,%s)",
+                      (body.email, passwords.hash(body.password.get_secret_value())))
+    return User(user_id=user_id, email=body.email, is_admin=False, is_active=True)
+
+
+@admin_routes.put("/users/{user_id}/status", status_code=204)
+def change_account(user_id: Id, body: AccountStatus, db: DB, admin: Admin):
+    if user_id == admin.user_id and not body.is_active:
+        raise HTTPException(409, "Cannot deactivate your own account")
+    with transaction(db):
+        one(db, "SELECT user_id FROM AppUser WHERE user_id=%s FOR UPDATE", (user_id,))
+        execute(db, "UPDATE AppUser SET is_active=%s WHERE user_id=%s", (body.is_active, user_id))
+
+
+@admin_routes.get("/audit")
+def audit(db: DB, admin: Admin, limit: Annotated[int, Query(ge=1, le=500)] = 100,
+          before: Id | None = None) -> list[LogEntry]:
+    return rows(db, """SELECT log_id,actor_id,action,entity_type,entity_key,detail,occurred_at
+                       FROM AuditLog WHERE (%s IS NULL OR log_id < %s) ORDER BY log_id DESC LIMIT %s""",
+                (before, before, limit))
+
+
+@admin_routes.get("/admin/projects")
+def all_projects(db: DB, admin: Admin) -> list[Project]:
+    return rows(db, "SELECT project_id,name,audit_rate,status FROM Project ORDER BY project_id")
+
+
+@router.get("/projects")
+def projects(db: DB, actor: Actor) -> list[MyProject]:
+    return rows(db, """SELECT p.project_id,p.name,p.audit_rate,p.status,m.project_role
+                       FROM Project p JOIN ProjectMember m USING(project_id)
+                       WHERE m.user_id=%s ORDER BY project_id""", (actor.user_id,))
+
+
+@router.post("/projects", status_code=201)
+def create_project(body: ProjectInput, db: DB, actor: Actor) -> Project:
+    """An administrator or existing manager can create a project and becomes its first manager."""
+    with transaction(db):
+        if not actor.is_admin and not rows(db, """SELECT project_id FROM ProjectMember
+                WHERE user_id=%s AND project_role='MANAGER' LIMIT 1 FOR SHARE""", (actor.user_id,)):
+            raise HTTPException(403, "Manager or administrator required")
+        project_id = execute(db, "INSERT INTO Project(name,audit_rate,status) VALUES(%s,%s,%s)",
+                             (body.name, body.audit_rate, body.status))
+        execute(db, "INSERT INTO ProjectMember(project_id,user_id,project_role) VALUES(%s,%s,'MANAGER')",
+                (project_id, actor.user_id))
+    return Project(project_id=project_id, **body.model_dump())
+
+
+@router.get("/projects/{project_id}")
+def project(project_id: Id, db: DB, actor: Actor) -> Project:
+    access(db, actor, project_id=project_id)
+    return one(db, "SELECT project_id,name,audit_rate,status FROM Project WHERE project_id=%s", (project_id,))
+
+
+@router.put("/projects/{project_id}")
+def update_project(project_id: Id, body: ProjectInput, db: DB, actor: Actor) -> Project:
+    with transaction(db):
+        access(db, actor, project_id=project_id, roles=MANAGER)
+        execute(db, "UPDATE Project SET name=%s,audit_rate=%s,status=%s WHERE project_id=%s",
+                (body.name, body.audit_rate, body.status, project_id))
+    return Project(project_id=project_id, **body.model_dump())
+
+
+@router.delete("/projects/{project_id}", status_code=204)
+def delete_project(project_id: Id, db: DB, actor: Actor):
+    """Only an empty project with a single manager can be removed."""
+    with transaction(db):
+        access(db, actor, project_id=project_id, roles=MANAGER)
+        execute(db, "DELETE FROM ProjectMember WHERE project_id=%s AND user_id=%s", (project_id, actor.user_id))
+        execute(db, "DELETE FROM Project WHERE project_id=%s", (project_id,))
+
+
+@router.get("/projects/{project_id}/members")
+def members(project_id: Id, db: DB, actor: Actor) -> list[Member]:
+    if not actor.is_admin:
+        access(db, actor, project_id=project_id, roles=MANAGER)
+    return rows(db, """SELECT user_id,email,project_role,is_active FROM ProjectMember JOIN AppUser USING(user_id)
+                       WHERE project_id=%s ORDER BY user_id""", (project_id,))
+
+
+@router.put("/projects/{project_id}/members/{user_id}", status_code=204)
+def grant(project_id: Id, user_id: Id, body: Grant, db: DB, admin: Admin):
+    execute(db, """INSERT INTO ProjectMember(project_id,user_id,project_role) VALUES(%s,%s,%s)
+                   ON DUPLICATE KEY UPDATE project_role=%s""",
+            (project_id, user_id, body.project_role, body.project_role))
+
+
+@router.delete("/projects/{project_id}/members/{user_id}", status_code=204)
+def revoke(project_id: Id, user_id: Id, db: DB, admin: Admin):
+    execute(db, "DELETE FROM ProjectMember WHERE project_id=%s AND user_id=%s", (project_id, user_id))
+
+
+@router.get("/projects/{project_id}/datasets")
+def datasets(project_id: Id, db: DB, actor: Actor) -> list[Dataset]:
+    access(db, actor, project_id=project_id)
+    return rows(db, "SELECT dataset_id,project_id,name,status FROM Dataset WHERE project_id=%s ORDER BY dataset_id",
+                (project_id,))
+
+
+@router.post("/projects/{project_id}/datasets", status_code=201)
+def create_dataset(project_id: Id, body: DatasetInput, db: DB, actor: Actor) -> Dataset:
+    with transaction(db):
+        access(db, actor, project_id=project_id, roles=MANAGER, active=True)
+        dataset_id = execute(db, "INSERT INTO Dataset(project_id,name,status) VALUES(%s,%s,%s)",
+                             (project_id, body.name, body.status))
+    return Dataset(dataset_id=dataset_id, project_id=project_id, **body.model_dump())
+
+
+@router.get("/datasets/{dataset_id}")
+def dataset(dataset_id: Id, db: DB, actor: Actor) -> Dataset:
+    access(db, actor, dataset_id=dataset_id)
+    return one(db, "SELECT dataset_id,project_id,name,status FROM Dataset WHERE dataset_id=%s", (dataset_id,))
+
+
+@router.put("/datasets/{dataset_id}")
+def update_dataset(dataset_id: Id, body: DatasetInput, db: DB, actor: Actor) -> Dataset:
+    with transaction(db):
+        membership = access(db, actor, dataset_id=dataset_id, roles=MANAGER)
+        execute(db, "UPDATE Dataset SET name=%s,status=%s WHERE dataset_id=%s",
+                (body.name, body.status, dataset_id))
+    return Dataset(dataset_id=dataset_id, project_id=membership["project_id"], **body.model_dump())
+
+
+@router.delete("/datasets/{dataset_id}", status_code=204)
+def delete_dataset(dataset_id: Id, db: DB, actor: Actor):
+    with transaction(db):
+        access(db, actor, dataset_id=dataset_id, roles=MANAGER)
+        execute(db, "DELETE FROM Dataset WHERE dataset_id=%s", (dataset_id,))
+
+
+@router.get("/projects/{project_id}/labels")
+def labels(project_id: Id, db: DB, actor: Actor) -> list[Label]:
+    access(db, actor, project_id=project_id)
+    return rows(db, """SELECT project_id,label_id,label_name,is_active FROM Label
+                       WHERE project_id=%s ORDER BY label_id""", (project_id,))
+
+
+@router.post("/projects/{project_id}/labels", status_code=201)
+def create_label(project_id: Id, body: LabelInput, db: DB, actor: Actor) -> Label:
+    with transaction(db):
+        access(db, actor, project_id=project_id, roles=MANAGER, active=True)
+        label_id = execute(db, "INSERT INTO Label(project_id,label_name,is_active) VALUES(%s,%s,%s)",
+                           (project_id, body.label_name, body.is_active))
+    return Label(project_id=project_id, label_id=label_id, **body.model_dump())
+
+
+@router.put("/projects/{project_id}/labels/{label_id}")
+def update_label(project_id: Id, label_id: Id, body: LabelInput, db: DB, actor: Actor) -> Label:
+    with transaction(db):
+        access(db, actor, project_id=project_id, roles=MANAGER, active=True)
+        one(db, "SELECT label_id FROM Label WHERE project_id=%s AND label_id=%s FOR UPDATE", (project_id, label_id))
+        execute(db, "UPDATE Label SET label_name=%s,is_active=%s WHERE project_id=%s AND label_id=%s",
+                (body.label_name, body.is_active, project_id, label_id))
+    return Label(project_id=project_id, label_id=label_id, **body.model_dump())
+
+
+@router.delete("/projects/{project_id}/labels/{label_id}", status_code=204)
+def delete_label(project_id: Id, label_id: Id, db: DB, actor: Actor):
+    with transaction(db):
+        access(db, actor, project_id=project_id, roles=MANAGER)
+        one(db, "SELECT label_id FROM Label WHERE project_id=%s AND label_id=%s FOR UPDATE", (project_id, label_id))
+        execute(db, "DELETE FROM Label WHERE project_id=%s AND label_id=%s", (project_id, label_id))

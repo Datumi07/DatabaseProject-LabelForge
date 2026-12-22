@@ -1,0 +1,114 @@
+# LabelForge API
+
+Run commands from the repository root. The server uses the existing [MySQL schema](../database/schema.sql), [workflow procedures](../docs/workflow.md) and [release functions](releases.py).
+
+## Local setup
+
+Use Python 3.10+ and a fresh MySQL 8.0.30+ development database with the schema installed once. Use a dedicated database per development environment.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
+```
+
+### Quick 1-command setup (recommended for teammates)
+
+With MySQL 8.0.30+ running locally, bootstrap the database, `schema.sql`, the three least-privilege MySQL accounts, `.env`, and optional demo accounts in one command (prompts securely for your MySQL admin password, or reads `LF_ADMIN_PASSWORD`):
+
+```powershell
+.venv\Scripts\python.exe -m backend.setup_dev --seed-demo
+```
+
+Generated demo logins are written locally to `.local/demo-accounts.md` (gitignored). Omit `--seed-demo` for an empty installation.
+
+`--seed-demo` creates 6 users, 1 project (`Traffic Signs Demo`, `audit_rate=0.10`), 3 labels (`No parking`, `No stopping`, `Speed limit 50`), and 2 datasets:
+- **Dataset 1 (10 images):** covers all 6 `workflow_status` values (`UNASSIGNED`, `ASSIGNED`, `IN_PROGRESS`, `VACANT`, `IN_REVIEW` open `DISPUTE`, `APPROVED`), 1 hidden `ReferenceItem` (image 9), resolved `DISPUTE` / `AUDIT` / `CORRECTION` history, audit log entries, and sealed releases **V1 & V2** (compare V1→V2 shows image 1 `CHANGED` and image 3 `ADDED`).
+- **Dataset 2 (2 images):** untouched (`UNASSIGNED`) so frontend caching can verify composite keys `(2, 1)` vs `(1, 1)`.
+
+### Running with the real 400-image traffic sign demo
+
+1. Obtain the team's reviewed `data/build` bundle (or prepare it locally with `download.py`, `prepare.py`, and `validate.py` — see [data/README.md](../data/README.md)). Keep `data/build` outside Git and use the same reviewed bundle on every demo machine.
+2. Create an empty database named `labelforge_demo` (`CREATE DATABASE labelforge_demo CHARACTER SET utf8mb4;`), then import the bundle and seed the workflow (the seed creates fixture accounts with disabled `!` password hashes):
+
+```powershell
+$env:LF_DB_USER = "root"
+$env:LF_DB_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "MySQL password" -AsSecureString)).Password
+.venv\Scripts\python.exe -m data.import_dataset --database labelforge_demo --init-schema
+.venv\Scripts\python.exe -m data.seed_workflow --database labelforge_demo
+Remove-Item Env:LF_DB_PASSWORD
+```
+
+3. Point `.env` at `labelforge_demo`, grant the three least-privilege MySQL accounts, replace the disabled `'!'` fixture hashes with random Argon2 logins, and ensure `admin@example.invalid` exists:
+
+```powershell
+.venv\Scripts\python.exe -m backend.setup_dev --database labelforge_demo --image-root data/build --activate-demo-logins
+```
+
+All six logins (`admin`, `manager`, `alice`, `bao`, `chi`, `reviewer` `@example.invalid`) are written locally to `.local/demo-accounts.md` (gitignored).
+4. Start `uvicorn` as shown below and sign in via Swagger or the frontend.
+
+### Manual setup
+
+Put the generated random signing key and your own service credentials into an untracked `.env` at the repository root (copy from `.env.example`). Replace every placeholder. A relative image root resolves from the repository root and contains an `images/` subdirectory.
+
+```dotenv
+LF_DB_HOST=127.0.0.1
+LF_DB_PORT=3306
+LF_DB_NAME=labelforge
+LF_DB_USER=lf_db
+LF_DB_PASSWORD=
+LF_WORKFLOW_USER=lf_workflow_api
+LF_WORKFLOW_PASSWORD=
+LF_PUBLISHER_USER=lf_publisher
+LF_PUBLISHER_PASSWORD=
+LF_JWT_SECRET=
+LF_IMAGE_ROOT=data/build
+LF_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```
+
+Provision three MySQL users for the server. Keep database administration credentials outside this file.
+
+| Connection | Required privileges on the selected schema |
+| --- | --- |
+| DB | SELECT on catalog and workflow data, ImageWorkflow, AuditLog and published metadata. INSERT on AppUser(email,password_hash), Project(name,audit_rate,status), Dataset(project_id,name,status), Label(project_id,label_name,is_active), ProjectMember, Image(dataset_id,file_path,file_sha256) and ReferenceItem. UPDATE on AppUser(is_active), Project(name,audit_rate,status), Dataset(name,status), Label(label_name,is_active), ProjectMember(project_role). DELETE on ProjectMember, Project, Dataset and Label. |
+| WORKFLOW | EXECUTE on the six public workflow procedures. See [workflow_role.sql](../database/workflow_role.sql). If using a role, enable it by default for the account. |
+| PUBLISHER | EXECUTE on sp_begin_version, INSERT on VersionItem, UPDATE on DatasetVersion(published_at,csv_sha256) and SELECT on Dataset, ProjectMember, AppUser, LabelRevision, Label, Image, Assignment, Annotation, ReferenceItem, ReviewCase, DatasetVersion, VersionItem and PublishedDecision. |
+
+For an empty installation, generate the first administrator's Argon2 hash locally.
+
+```powershell
+.venv\Scripts\python.exe -c "from getpass import getpass; from pwdlib import PasswordHash; print(PasswordHash.recommended().hash(getpass()))"
+```
+
+Use your setup account once to insert an AppUser with your email, the generated password_hash and is_admin=1. The API can then create ordinary users and grant roles. The separate data simulation uses disabled password hashes (`!`). Those fixtures require deliberate credential provisioning to log in.
+
+```powershell
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
+```
+
+Check [health](http://127.0.0.1:8000/health), open [Swagger](http://127.0.0.1:8000/docs) and select **Authorize**. Use email as username. The [OpenAPI JSON](http://127.0.0.1:8000/openapi.json) lists request and response schemas.
+
+## Frontend contract
+
+Use `http://127.0.0.1:8000/api` as the development base URL. The origin allowlist supports a Vite server on port 5173. Dates are UTC. All IDs come from the API.
+
+1. POST `/auth/token` with form fields `username` and `password` encoded as `application/x-www-form-urlencoded`. Send `Authorization: Bearer <access_token>` on subsequent requests. The token expires after one hour. Call GET `/auth/me` and GET `/projects` to read account details and the role in each project.
+2. GET `/projects/{project_id}/datasets` and GET `/projects/{project_id}/labels`. Offer active labels for new submissions. Managers can create and update catalog records. PUT replaces the editable fields. Archive a referenced record instead of deleting it.
+3. Managers upload a PNG using multipart field `file` to POST `/datasets/{dataset_id}/images`. Call GET `/datasets/{dataset_id}/images` to see each image's `workflow_status`, `revision_no` and current `approved_label_id` (null until approved). If needed, register a hidden reference before assigning (`GET /datasets/{dataset_id}/references` lists references for managers only). POST `/datasets/{dataset_id}/images/{image_no}/assignments` with `first_annotator` and `second_annotator`. Use GET `/datasets/{dataset_id}/assignments` for assignment IDs and cancellation history.
+4. Annotators call GET `/datasets/{dataset_id}/tasks`. Each row contains `dataset_id`, `image_no`, `assignment_id`, `label_id` and `submitted_at`. A null label means pending. Fetch `/datasets/{dataset_id}/images/{image_no}/content` with the bearer header, then create an object URL from the blob for the image element.
+5. Keep editable drafts and any undo timer in the client. For each confirmed task, POST `/datasets/{dataset_id}/images/{image_no}/annotations` with JSON `{"assignment_id":1,"label_id":2}`. Success returns 204 with an empty body. Each call commits independently. After an interrupted batch, reload tasks and retry only pending rows. Submitted annotations are immutable.
+6. Reviewers and managers GET `/datasets/{dataset_id}/reviews` (reviewers never see cases they annotated). POST `/datasets/{dataset_id}/images/{image_no}/reviews/{case_no}/resolve` with `label_id` and `reason`. A reviewer can reopen a previously approved image by POSTing `reason` to `/datasets/{dataset_id}/images/{image_no}/corrections`. Refresh the queue for the allocated case number.
+7. Managers POST `/datasets/{dataset_id}/versions` to publish and GET the same path to list. Append `/compare?before=1&after=2` to compare, or `/1/csv` to download version 1 as bytes. Use GET `/projects/{project_id}/analytics` with optional ISO UTC start and end for activity metrics. Backlog and approved counts show current state.
+
+Keep the full image key in the frontend cache. A case or revision additionally requires its local number. Each version number is scoped to a dataset. For example, image 1 in dataset 2 is a different resource from image 1 in dataset 1.
+
+Handle 401 by signing in again, 403 by checking membership, 404 for missing records and 409 by reloading state. Validation errors use 422. Never send an actor ID. The server reads it from the token.
+
+## Tests
+
+Use a separate test account with CREATE DATABASE and DROP privileges. Set LF_TEST_HOST, LF_TEST_PORT, LF_TEST_USER and LF_TEST_PASSWORD in the test shell. Each integration suite creates a random lf_test_* schema and removes it on completion. Without LF_TEST_HOST, database tests are skipped.
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
