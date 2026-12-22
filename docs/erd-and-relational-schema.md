@@ -264,7 +264,7 @@ The API supplies the authenticated actor through a trusted connection. Each work
 
 The label validator locks the dataset and active label and checks their project IDs on every annotation, revision and reference insert. The dataset and label guards prevent moving these records across projects. Reference rows are immutable once registered.
 
-Assignment triggers allow only the one-time transition from pending to cancelled, verify the assignment has no annotation under the image lock, and reject deletes. Log assignment, cancellation, reassignment, review and approval events with their actor and image key in the same transaction. A reassignment event identifies both assignment IDs. Derive image workflow status in a view from occupied slots, annotations, open cases and revisions. Record workflow transitions in the audit log from the routines that cause them. Planned membership triggers will log grants, role changes and revocations. AuditLog triggers reject updates and deletes.
+Assignment triggers allow only the one-time transition from pending to cancelled, verify the assignment has no annotation under the image lock, and reject deletes. Log assignment, cancellation, reassignment, review and approval events with their actor and image key in the same transaction. A reassignment event identifies both assignment IDs. Derive image workflow status in a view from occupied slots, annotations, open cases and revisions. Record workflow transitions in the audit log from the routines that cause them. Membership triggers log grants, role changes and revocations. AuditLog triggers reject updates and deletes.
 
 ## 4. Corrections and publication across tables
 
