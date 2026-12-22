@@ -9,7 +9,6 @@ Use Python 3.10+ and a fresh MySQL 8.0.30+ development database with the schema 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
-.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 ### Quick 1-command setup (recommended for teammates)
@@ -19,6 +18,8 @@ With MySQL 8.0.30+ running locally, bootstrap the database, `schema.sql`, the th
 ```powershell
 .venv\Scripts\python.exe -m backend.setup_dev --seed-demo
 ```
+
+A fresh color demo writes PNGs to `data/demo/images`, leaving `data/build` available for real photos. Existing seeded databases keep their configured path. Use `--image-root` for a custom location. Before switching databases, save the current `.env` and `.local/demo-accounts.md` privately. Setup updates these files.
 
 Generated demo logins are written locally to `.local/demo-accounts.md` (gitignored). Omit `--seed-demo` for an empty installation.
 

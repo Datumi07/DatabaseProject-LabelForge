@@ -463,6 +463,16 @@ def main() -> None:
         else:
             print(f"Database `{database}` already contains tables; skipping schema.sql.")
 
+        # Keep existing installations on their original image root when rerunning setup.
+        if args.seed_demo and not args.image_root:
+            cur.execute("SELECT EXISTS(SELECT 1 FROM AppUser)")
+            if not cur.fetchone()[0]:
+                config["LF_IMAGE_ROOT"] = "data/demo"
+        elif args.activate_demo_logins and not args.image_root:
+            # A previous color demo may have set LF_IMAGE_ROOT in .env.
+            if config["LF_IMAGE_ROOT"] == "data/demo":
+                config["LF_IMAGE_ROOT"] = "data/build"
+
         provision_users(cur, database, config)
         print(f"Provisioned MySQL accounts: {config['LF_DB_USER']}, {config['LF_WORKFLOW_USER']}, {config['LF_PUBLISHER_USER']}.")
         write_env_file(config)
