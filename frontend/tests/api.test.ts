@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  checkManagerAccess,
+  protectedManager,
+  correctionCandidates,
+  message,
+  archivedMessage,
   login,
+  saveLabel,
   logout,
   session,
   loadView,
@@ -17,6 +23,7 @@ const d: Scope = {
   dataset_id: 7,
   project_id: 3,
   name: "Traffic",
+  status: "ACTIVE",
   project_role: "ANNOTATOR",
 };
 const task = {
@@ -287,4 +294,176 @@ test("catalog edits send PUT and deletion sends DELETE without a body", async (t
     ["PUT", "DELETE"],
   );
   assert.equal(calls[1].body, undefined);
+});
+
+test("archived queues never fetch tasks or submit decisions", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    Response.json([]),
+  );
+  const archived = { ...d, status: "ARCHIVED" };
+  await assert.rejects(
+    loadView(archived, new AbortController().signal),
+    (e) => message(e) === archivedMessage,
+  );
+  assert.throws(
+    () =>
+      sendDecision(
+        archived,
+        { role: "ANNOTATOR", rows: [task], done: 0, labels: catalog },
+        0,
+        47,
+        "",
+      ),
+    (e) => message(e) === archivedMessage,
+  );
+  assert.throws(
+    () =>
+      sendDecision(
+        { ...archived, project_role: "REVIEWER" },
+        { role: "REVIEWER", rows: [], labels: catalog },
+        0,
+        47,
+        "reason",
+      ),
+    (e) => message(e) === archivedMessage,
+  );
+  assert.equal(fetch.mock.callCount(), 0);
+});
+test("archiving during a task explains the rejected submission", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url: string) =>
+    url.endsWith("/datasets/7")
+      ? Response.json({ ...d, status: "ARCHIVED" })
+      : Response.json(
+          { detail: "Active project role required" },
+          { status: 403 },
+        ),
+  );
+  await assert.rejects(
+    sendDecision(
+      d,
+      { role: "ANNOTATOR", rows: [task], done: 0, labels: catalog },
+      0,
+      47,
+      "",
+    ),
+    (e) => message(e) === archivedMessage,
+  );
+});
+test("duplicate labels are case insensitive and scoped to another ID", async (t) => {
+  t.mock.method(globalThis, "fetch", async (_: string, opts: RequestInit) =>
+    opts.method === "GET"
+      ? Response.json(catalog)
+      : Response.json(
+          {
+            detail:
+              "Duplicate, referenced or conflicting record. Refresh and retry.",
+          },
+          { status: 409 },
+        ),
+  );
+  for (const id of [0, 23])
+    await assert.rejects(saveLabel(3, id, "CẤM ĐỖ XE", true), (e) =>
+      message(e).includes("already exists"),
+    );
+  await assert.rejects(
+    saveLabel(3, 47, "Cấm đỗ xe", true),
+    (e) => !message(e).includes("already exists"),
+  );
+  await assert.rejects(
+    saveLabel(3, 23, "Cam do xe", true),
+    (e) => !message(e).includes("already exists"),
+  );
+});
+test("permission and validation errors explain the cause without echoing input", async (t) => {
+  t.mock.method(globalThis, "fetch", async (path: string) =>
+    path.endsWith("users")
+      ? Response.json({ detail: "Administrator required" }, { status: 403 })
+      : Response.json(
+          {
+            detail: [
+              {
+                loc: ["body", "label_name"],
+                msg: "Field required",
+                input: "private",
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+  );
+  await assert.rejects(request("/users"), (e) =>
+    message(e).includes("administrator"),
+  );
+  await assert.rejects(
+    request("/labels"),
+    (e) => message(e) === "label name: Field required",
+  );
+});
+
+test("protect the last active manager, even when viewing another project", async (t) => {
+  const one = {
+    user_id: 7,
+    email: "manager@example.invalid",
+    is_active: true,
+    project_role: "MANAGER",
+  };
+  const two = { ...one, user_id: 8, is_active: false };
+  assert.equal(protectedManager([one, two]), 7);
+  assert.equal(protectedManager([one, { ...two, is_active: true }]), undefined);
+  assert.equal(
+    protectedManager([{ ...one, project_role: "REVIEWER" }]),
+    undefined,
+  );
+  t.mock.method(globalThis, "fetch", async (path: string) =>
+    Response.json(
+      path.endsWith("/admin/projects")
+        ? [
+            { project_id: 1, name: "A" },
+            { project_id: 2, name: "B" },
+          ]
+        : path.endsWith("/2/members")
+          ? [one, two]
+          : [],
+    ),
+  );
+  await checkManagerAccess(7, 1);
+  await assert.rejects(checkManagerAccess(7), (e) =>
+    message(e).includes("manager to B"),
+  );
+});
+test("reviewers cannot reopen their own approved images", async (t) => {
+  const approved = [1, 2].map((image_no) => ({
+    dataset_id: 7,
+    image_no,
+    workflow_status: "APPROVED",
+  }));
+  t.mock.method(globalThis, "fetch", async (path: string) =>
+    Response.json(
+      path.endsWith("&annotator_id=8")
+        ? [approved[1], { ...approved[0], dataset_id: 9 }]
+        : approved,
+    ),
+  );
+  assert.deepEqual(
+    await correctionCandidates(
+      { ...d, project_role: "REVIEWER" },
+      8,
+      new AbortController().signal,
+    ),
+    [approved[0]],
+  );
+});
+test("failed reviewer assignment lookup never offers unfiltered corrections", async (t) => {
+  t.mock.method(globalThis, "fetch", async (path: string) =>
+    path.includes("annotator_id")
+      ? new Response(null, { status: 403 })
+      : Response.json([]),
+  );
+  await assert.rejects(
+    correctionCandidates(
+      { ...d, project_role: "REVIEWER" },
+      8,
+      new AbortController().signal,
+    ),
+  );
 });

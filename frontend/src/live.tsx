@@ -25,6 +25,8 @@ import {
   EyeOff,
 } from "lucide-react";
 import {
+  archivedMessage,
+  message,
   login,
   logout,
   session,
@@ -228,8 +230,8 @@ function Shell({
       update(await session(new AbortController().signal));
       bump((v) => v + 1);
       say(msg);
-    } catch {
-      say("Could not refresh. Reload before retrying.");
+    } catch (error) {
+      say(message(error));
     }
   }
   const catalog =
@@ -390,14 +392,27 @@ function Shell({
                 )}
               </section>
             ) : (
-              <Workspace
-                drafts={drafts}
-                saveDrafts={saveDrafts}
-                d={d}
-                page={current}
-                go={go}
-                refresh={refresh}
-              />
+              <>
+                {d.status === "ARCHIVED" && (
+                  <section className="archive-note" role="status">
+                    {archivedMessage}
+                  </section>
+                )}
+                {!(
+                  d.status === "ARCHIVED" &&
+                  ["Annotate", "Review", "Corrections"].includes(current)
+                ) && (
+                  <Workspace
+                    reviewerId={me.user_id}
+                    drafts={drafts}
+                    saveDrafts={saveDrafts}
+                    d={d}
+                    page={current}
+                    go={go}
+                    refresh={refresh}
+                  />
+                )}
+              </>
             )}
           </div>
         </article>
@@ -424,6 +439,7 @@ function CatalogPane(props: Omit<Parameters<typeof Catalog>[0], "labels">) {
   );
 }
 function Workspace({
+  reviewerId,
   drafts,
   saveDrafts,
   d,
@@ -432,15 +448,14 @@ function Workspace({
   refresh,
 }: {
   d: Scope;
+  reviewerId: number;
   drafts: import("./Tasks").Drafts;
   saveDrafts: (drafts: import("./Tasks").Drafts) => void;
   page: string;
   go: (s: string) => void;
-  refresh: () => void;
+  refresh: (msg?: string) => void;
 }) {
-  const [tick, set] = useState(0),
-    [notice, say] = useState("");
-  const { data: view, error } = useRead(d.dataset_id + ":" + tick, (s) =>
+  const { data: view, error } = useRead(String(d.dataset_id), (s) =>
     loadView(d, s),
   );
   if (!view) return <Pending error={error} />;
@@ -449,6 +464,7 @@ function Workspace({
   if (view.role === "REVIEWER" && page === "Corrections")
     return (
       <Corrections
+        reviewerId={reviewerId}
         d={d}
         view={view}
         refresh={() => {
@@ -459,23 +475,13 @@ function Workspace({
     );
   if (view.role !== "MANAGER")
     return (
-      <>
-        {notice && (
-          <p role="status" className="notice">
-            {notice}
-          </p>
-        )}
-        <Tasks
-          drafts={drafts}
-          set={saveDrafts}
-          d={d}
-          view={view}
-          refresh={() => {
-            say("Queue refreshed");
-            set((t) => t + 1);
-          }}
-        />
-      </>
+      <Tasks
+        drafts={drafts}
+        set={saveDrafts}
+        d={d}
+        view={view}
+        refresh={() => refresh("Queue refreshed")}
+      />
     );
   if (page === "Images" || page === "Assignments")
     return (

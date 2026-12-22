@@ -115,7 +115,11 @@ export function Images({
             {grid ? <List /> : <LayoutGrid />}
             {grid ? "List" : "Grid"}
           </button>
-          <button className="primary" onClick={() => show(true)}>
+          <button
+            className="primary"
+            disabled={d.status !== "ACTIVE"}
+            onClick={() => show(true)}
+          >
             <Upload />
             Upload PNG
           </button>
@@ -164,7 +168,9 @@ export function Images({
                     {r.revision_no && " · r" + r.revision_no}
                   </td>
                   <td>
-                    <button onClick={() => select(r)}>Manage</button>
+                    <button onClick={() => select(r)}>
+                      {d.status === "ACTIVE" ? "Manage" : "View"}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -172,7 +178,7 @@ export function Images({
           )
         }
       />
-      {upload && (
+      {d.status === "ACTIVE" && upload && (
         <Modal title="Upload a PNG" close={() => !busy && show(false)}>
           <form
             className="stack"
@@ -261,7 +267,7 @@ function Manage({
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
-      {!history.length && !reference && (
+      {d.status === "ACTIVE" && !history.length && !reference && (
         <details>
           <summary>Set verified reference</summary>
           <form
@@ -294,7 +300,7 @@ function Manage({
           </form>
         </details>
       )}
-      {row.workflow_status === "UNASSIGNED" && (
+      {d.status === "ACTIVE" && row.workflow_status === "UNASSIGNED" && (
         <form
           className="stack"
           onSubmit={(e) => {
@@ -324,7 +330,8 @@ function Manage({
           </button>
         </form>
       )}
-      {row.workflow_status !== "UNASSIGNED" &&
+      {d.status === "ACTIVE" &&
+        row.workflow_status !== "UNASSIGNED" &&
         [1, 2].map((slot) => {
           const old = live.find((j) => j.slot_no === slot);
           if (old?.submitted_at)

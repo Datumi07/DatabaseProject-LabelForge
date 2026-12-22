@@ -50,7 +50,7 @@ export function useAction() {
       wait(false);
     }
   }
-  return { busy, run, error };
+  return { busy, run, error, clearError: () => fail("") };
 }
 export function Pending({ error }: { error?: string }) {
   return (
@@ -223,9 +223,4 @@ export function Table({
     </div>
   );
 }
-export type Member = {
-  user_id: number;
-  email: string;
-  project_role: string;
-  is_active: boolean;
-};
+export type { Member } from "./api";
