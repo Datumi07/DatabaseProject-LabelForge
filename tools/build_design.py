@@ -21,15 +21,12 @@ def check_entities(erd, ddl):
     if not tables or tables.keys() != diagrams.keys():
         raise ValueError(f"Check table names: {tables.keys() ^ diagrams.keys()}")
     for table, body in tables.items():
-        # Virtual markers enforce uniqueness and are omitted from the logical ERD.
-        body = "\n".join(
-            line for line in body.splitlines() if "GENERATED ALWAYS" not in line
-        )
+        # The physical schema panels include both virtual index markers.
         fields = set(re.findall(r"^    ([a-z]\w*)\s+", body, re.M))
         shown = set(re.findall(r"^        \w+\s+(\w+)", diagrams[table], re.M))
         if fields != shown:
             raise ValueError(f"Check {table} columns: {fields ^ shown}")
-    print(f"Matched {len(tables)} tables and their non-generated column names")
+    print(f"Matched {len(tables)} tables and their column names, including generated markers")
 
 
 def main():

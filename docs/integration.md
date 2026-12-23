@@ -23,9 +23,15 @@ SHOW GRANTS FOR 'lf_publisher'@'127.0.0.1';
 
 The workflow account has six procedure grants in this schema. The publisher can add version items and update the seal fields. The current application account can insert email and password_hash. Recheck the password_iv grant, reporting view, and restricted read-only role after the security changes.
 
+## Schema verification on MySQL 8.4.11
+
+The updated schema passed 25 database, release and API tests in fresh databases. Upgrading a populated copy of the 3a10cb1 schema preserved existing credentials. The ERD matched the 14 tables, 78 columns and 23 foreign keys. On the color demo, `DailyProjectApproval` returned four initial approvals and one correction, excluding one reference approval.
+
+For a separate three-year check, we used `data.seed_analytics.load` and `verify` with synthetic image metadata, 12 labels, every tenth image marked as a reference and seed 3030. The view matched the generated events across two projects and ten datasets. It counted 3,600 initial approvals and 280 corrections and excluded 400 reference approvals. The daily, monthly and yearly checks matched 1,270, 72 and 6 project periods respectively. Different reference placement in the team's photo bundle can change the number of active days.
+
 ## After integration
 
-- Regenerate the design snapshot. The builder checks table and non-generated column names. Manually compare types, nullability, indexes, foreign keys and triggers.
+- Regenerate the design snapshot. The builder checks table and column names, including generated markers. Manually compare types, nullability, indexes, foreign keys and triggers.
 - Repeat the history test and require the DailyProjectApproval path. Compare the three API granularities for each project with the six generated JSON files. Check missing dates and the first previous value in the UI.
 - Repeat the two demo seeds with the updated login setup. Verify allowed and denied permissions, audit actors and the absence of password material in logs.
 - Review the search and sort parameters in [the benchmark SQL](../benchmark/queries.sql) against the merged reviews endpoint before running a new measurement.
