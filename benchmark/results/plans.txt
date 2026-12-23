@@ -1,0 +1,103 @@
+MySQL 8.4.13 dataset 15 rows per dataset 5000 datasets 30 seed 3030 warmups 5 runs 30
+
+ baseline queue 
+ -> Sort: ReviewCase.opened_at, ReviewCase.image_no, ReviewCase.case_no  (cost=111 rows=9932) (actual time=1.75..1.77 rows=500 loops=1)
+    -> Filter: (ReviewCase.open_marker = 1)  (cost=111 rows=9932) (actual time=0.02..1.67 rows=500 loops=1)
+        -> Index lookup on ReviewCase using PRIMARY (dataset_id=15)  (cost=111 rows=9932) (actual time=0.0178..1.44 rows=5000 loops=1)
+
+
+ baseline first50 
+ -> Limit: 50 row(s)  (cost=111 rows=50) (actual time=1.6..1.61 rows=50 loops=1)
+    -> Sort: ReviewCase.opened_at, ReviewCase.image_no, ReviewCase.case_no, limit input to 50 row(s) per chunk  (cost=111 rows=9932) (actual time=1.6..1.6 rows=50 loops=1)
+        -> Filter: (ReviewCase.open_marker = 1)  (cost=111 rows=9932) (actual time=0.0174..1.53 rows=500 loops=1)
+            -> Index lookup on ReviewCase using PRIMARY (dataset_id=15)  (cost=111 rows=9932) (actual time=0.0151..1.37 rows=5000 loops=1)
+
+
+ baseline joined 
+ -> Nested loop inner join  (cost=5513 rows=2483) (actual time=2.17..11 rows=500 loops=1)
+    -> Nested loop inner join  (cost=5126 rows=2483) (actual time=2.17..10.3 rows=500 loops=1)
+        -> Nested loop left join  (cost=4739 rows=2483) (actual time=2.16..9.44 rows=500 loops=1)
+            -> Nested loop left join  (cost=4363 rows=2483) (actual time=2.16..8.56 rows=500 loops=1)
+                -> Nested loop inner join  (cost=3988 rows=2483) (actual time=2.1..7.69 rows=500 loops=1)
+                    -> Nested loop inner join  (cost=3208 rows=4966) (actual time=2.09..5.84 rows=500 loops=1)
+                        -> Nested loop inner join  (cost=1649 rows=9932) (actual time=2.08..3.19 rows=500 loops=1)
+                            -> Sort: c.opened_at, c.image_no, c.case_no  (cost=111 rows=9932) (actual time=2.07..2.12 rows=500 loops=1)
+                                -> Filter: (c.open_marker = 1)  (cost=111 rows=9932) (actual time=0.0419..1.97 rows=500 loops=1)
+                                    -> Index lookup on c using PRIMARY (dataset_id=15)  (cost=111 rows=9932) (actual time=0.0384..1.77 rows=5000 loops=1)
+                            -> Single-row index lookup on i using PRIMARY (dataset_id=15, image_no=c.image_no)  (cost=0.548 rows=1) (actual time=0.002..0.00202 rows=1 loops=500)
+                        -> Filter: (a1.annotator_id <> 4)  (cost=0.57 rows=0.5) (actual time=0.00489..0.00503 rows=1 loops=500)
+                            -> Single-row index lookup on a1 using dataset_id (dataset_id=15, image_no=c.image_no, slot_no=1, live_marker=1)  (cost=0.57 rows=1) (actual time=0.00476..0.00478 rows=1 loops=500)
+                    -> Filter: (a2.annotator_id <> 4)  (cost=0.57 rows=0.5) (actual time=0.00341..0.00348 rows=1 loops=500)
+                        -> Single-row index lookup on a2 using dataset_id (dataset_id=15, image_no=c.image_no, slot_no=2, live_marker=1)  (cost=0.57 rows=1) (actual time=0.00325..0.00327 rows=1 loops=500)
+                -> Single-row index lookup on decision using dataset_id (dataset_id=15, image_no=c.image_no, case_no=c.case_no)  (cost=0.513 rows=1) (actual time=0.00144..0.00144 rows=0 loops=500)
+            -> Filter: (prior.revision_no = coalesce((decision.revision_no - 1),i.last_revision_no))  (cost=0.513 rows=1) (actual time=0.00157..0.00157 rows=0 loops=500)
+                -> Single-row index lookup on prior using PRIMARY (dataset_id=15, image_no=c.image_no, revision_no=coalesce((decision.revision_no - 1),i.last_revision_no))  (cost=0.513 rows=1) (actual time=0.00147..0.00147 rows=0 loops=500)
+        -> Single-row index lookup on n1 using PRIMARY (assignment_id=a1.assignment_id)  (cost=0.56 rows=1) (actual time=0.00148..0.0015 rows=1 loops=500)
+    -> Single-row index lookup on n2 using PRIMARY (assignment_id=a2.assignment_id)  (cost=0.56 rows=1) (actual time=0.00131..0.00133 rows=1 loops=500)
+
+
+ original queue 
+ -> Sort: ReviewCase.opened_at, ReviewCase.image_no, ReviewCase.case_no  (cost=199 rows=9932) (actual time=2.39..2.41 rows=500 loops=1)
+    -> Filter: (ReviewCase.open_marker = 1)  (cost=199 rows=9932) (actual time=0.0206..2.31 rows=500 loops=1)
+        -> Index lookup on ReviewCase using PRIMARY (dataset_id=15)  (cost=199 rows=9932) (actual time=0.0185..2.06 rows=5000 loops=1)
+
+
+ original first50 
+ -> Limit: 50 row(s)  (cost=199 rows=50) (actual time=1.6..1.6 rows=50 loops=1)
+    -> Sort: ReviewCase.opened_at, ReviewCase.image_no, ReviewCase.case_no, limit input to 50 row(s) per chunk  (cost=199 rows=9932) (actual time=1.6..1.6 rows=50 loops=1)
+        -> Filter: (ReviewCase.open_marker = 1)  (cost=199 rows=9932) (actual time=0.0172..1.47 rows=500 loops=1)
+            -> Index lookup on ReviewCase using PRIMARY (dataset_id=15)  (cost=199 rows=9932) (actual time=0.0152..1.31 rows=5000 loops=1)
+
+
+ original joined 
+ -> Sort: c.opened_at, c.image_no, c.case_no  (actual time=57.1..57.1 rows=500 loops=1)
+    -> Stream results  (cost=2825 rows=50.2) (actual time=0.148..56.8 rows=500 loops=1)
+        -> Nested loop inner join  (cost=2825 rows=50.2) (actual time=0.143..56.4 rows=500 loops=1)
+            -> Nested loop inner join  (cost=2788 rows=50.2) (actual time=0.14..55.2 rows=500 loops=1)
+                -> Nested loop left join  (cost=2752 rows=50.2) (actual time=0.135..54.2 rows=500 loops=1)
+                    -> Nested loop left join  (cost=2718 rows=50.2) (actual time=0.131..53.2 rows=500 loops=1)
+                        -> Nested loop inner join  (cost=2685 rows=50.2) (actual time=0.128..52.5 rows=500 loops=1)
+                            -> Nested loop inner join  (cost=2664 rows=50.2) (actual time=0.0929..43.4 rows=5000 loops=1)
+                                -> Nested loop inner join  (cost=2591 rows=100) (actual time=0.0869..26.6 rows=5000 loops=1)
+                                    -> Filter: ((a1.live_marker = 1) and (a1.slot_no = 1) and (a1.annotator_id <> 4))  (cost=2520 rows=100) (actual time=0.0817..18.6 rows=5000 loops=1)
+                                        -> Index lookup on a1 using dataset_id (dataset_id=15)  (cost=2520 rows=20070) (actual time=0.0807..16.2 rows=10000 loops=1)
+                                    -> Single-row index lookup on i using PRIMARY (dataset_id=15, image_no=a1.image_no)  (cost=0.606 rows=1) (actual time=0.00141..0.00145 rows=1 loops=5000)
+                                -> Filter: (a2.annotator_id <> 4)  (cost=0.637 rows=0.5) (actual time=0.00315..0.00323 rows=1 loops=5000)
+                                    -> Single-row index lookup on a2 using dataset_id (dataset_id=15, image_no=a1.image_no, slot_no=2, live_marker=1)  (cost=0.637 rows=1) (actual time=0.00301..0.00303 rows=1 loops=5000)
+                            -> Single-row index lookup on c using dataset_id (dataset_id=15, image_no=a1.image_no, open_marker=1)  (cost=0.308 rows=1) (actual time=0.00169..0.0017 rows=0.1 loops=5000)
+                        -> Single-row index lookup on decision using dataset_id (dataset_id=15, image_no=a1.image_no, case_no=c.case_no)  (cost=0.572 rows=1) (actual time=0.00134..0.00134 rows=0 loops=500)
+                    -> Filter: (prior.revision_no = coalesce((decision.revision_no - 1),i.last_revision_no))  (cost=0.572 rows=1) (actual time=0.00181..0.00181 rows=0 loops=500)
+                        -> Single-row index lookup on prior using PRIMARY (dataset_id=15, image_no=a1.image_no, revision_no=coalesce((decision.revision_no - 1),i.last_revision_no))  (cost=0.572 rows=1) (actual time=0.00171..0.00171 rows=0 loops=500)
+                -> Single-row index lookup on n1 using PRIMARY (assignment_id=a1.assignment_id)  (cost=0.625 rows=1) (actual time=0.00164..0.00167 rows=1 loops=500)
+            -> Single-row index lookup on n2 using PRIMARY (assignment_id=a2.assignment_id)  (cost=0.625 rows=1) (actual time=0.0023..0.00232 rows=1 loops=500)
+
+
+ candidate queue 
+ -> Covering index lookup on ReviewCase using review_queue (dataset_id=15, open_marker=1)  (cost=53.5 rows=500) (actual time=0.0129..0.105 rows=500 loops=1)
+
+
+ candidate first50 
+ -> Limit: 50 row(s)  (cost=53.5 rows=50) (actual time=0.0568..0.0648 rows=50 loops=1)
+    -> Covering index lookup on ReviewCase using review_queue (dataset_id=15, open_marker=1)  (cost=53.5 rows=500) (actual time=0.0562..0.0616 rows=50 loops=1)
+
+
+ candidate joined 
+ -> Nested loop inner join  (cost=1447 rows=125) (actual time=0.368..13.9 rows=500 loops=1)
+    -> Nested loop inner join  (cost=1355 rows=125) (actual time=0.365..12.7 rows=500 loops=1)
+        -> Nested loop left join  (cost=1263 rows=125) (actual time=0.36..11.8 rows=500 loops=1)
+            -> Nested loop left join  (cost=1183 rows=125) (actual time=0.357..10.6 rows=500 loops=1)
+                -> Nested loop inner join  (cost=1103 rows=125) (actual time=0.352..9.01 rows=500 loops=1)
+                    -> Nested loop inner join  (cost=914 rows=250) (actual time=0.347..6.69 rows=500 loops=1)
+                        -> Nested loop inner join  (cost=537 rows=500) (actual time=0.335..3.9 rows=500 loops=1)
+                            -> Index lookup on c using review_queue (dataset_id=15, open_marker=1)  (cost=176 rows=500) (actual time=0.328..1.73 rows=500 loops=1)
+                            -> Single-row index lookup on i using PRIMARY (dataset_id=15, image_no=c.image_no)  (cost=0.621 rows=1) (actual time=0.00409..0.00411 rows=1 loops=500)
+                        -> Filter: (a1.annotator_id <> 4)  (cost=0.655 rows=0.5) (actual time=0.00536..0.00543 rows=1 loops=500)
+                            -> Single-row index lookup on a1 using dataset_id (dataset_id=15, image_no=c.image_no, slot_no=1, live_marker=1)  (cost=0.655 rows=1) (actual time=0.00522..0.00524 rows=1 loops=500)
+                    -> Filter: (a2.annotator_id <> 4)  (cost=0.655 rows=0.5) (actual time=0.00441..0.00448 rows=1 loops=500)
+                        -> Single-row index lookup on a2 using dataset_id (dataset_id=15, image_no=c.image_no, slot_no=2, live_marker=1)  (cost=0.655 rows=1) (actual time=0.00429..0.00432 rows=1 loops=500)
+                -> Single-row index lookup on decision using dataset_id (dataset_id=15, image_no=c.image_no, case_no=c.case_no)  (cost=0.542 rows=1) (actual time=0.00302..0.00302 rows=0 loops=500)
+            -> Filter: (prior.revision_no = coalesce((decision.revision_no - 1),i.last_revision_no))  (cost=0.542 rows=1) (actual time=0.00237..0.00237 rows=0 loops=500)
+                -> Single-row index lookup on prior using PRIMARY (dataset_id=15, image_no=c.image_no, revision_no=coalesce((decision.revision_no - 1),i.last_revision_no))  (cost=0.542 rows=1) (actual time=0.00227..0.00227 rows=0 loops=500)
+        -> Single-row index lookup on n1 using PRIMARY (assignment_id=a1.assignment_id)  (cost=0.639 rows=1) (actual time=0.00155..0.00157 rows=1 loops=500)
+    -> Single-row index lookup on n2 using PRIMARY (assignment_id=a2.assignment_id)  (cost=0.639 rows=1) (actual time=0.00209..0.00212 rows=1 loops=500)
+
