@@ -59,3 +59,21 @@ Check each command succeeds before continuing. Host defaults to 127.0.0.1, port 
 - The optional seed command requires private/source.csv, at least 12 regular images and two labels. It creates five synthetic identities with unusable password hashes, not login credentials. It uses source suggestions to simulate submissions and introduces deliberate disagreements and a wrong agreement. This is test data, not measured annotator performance or a verified public release.
 - The simulation calls the workflow procedures, varies the demo audit rate for deterministic routing and leaves it at 10%. It compares two releases, checks V1 bytes and excludes references. Review the printed image numbers for the three changes. Approved counts include approved reference tasks.
 - Each workflow call commits separately. If a run fails midway, use a fresh database ending in _demo and rerun both steps. Neither tool resets the database or overwrites an existing demo.
+
+## Check the team's 400-image demo
+
+Extract a team archive locally. Pass the directory containing images.csv as the bundle root. Run from the repository root after installing data/requirements.txt.
+
+    python -m data.verify_demo --bundle data/build --variant reviewed
+    python -m data.verify_demo --bundle data/build --public-zip .local/signs.zip
+
+The second command is optional. Create .local first. It refuses to overwrite an archive. The script checks exact metadata digests, verifies each PNG against the pinned manifest and distinguishes the two sets of reference answers. Use the general validator for newly prepared crops. Keep the full bundles private.
+
+| Archive | SHA-256 | References | Approved including references | Exported in each of V1 and V2 |
+| --- | --- | ---: | ---: | ---: |
+| LabelForge_Dataset.zip | fa3e4ae3e65f3644419dd08c9d04928a8b422a89b3af7682af38c30979eb000f | 0 | 359 | 359 |
+| LabelForge_Reviewed.zip | 057f9b091c7e7bfa6190ef371627e0398bb6efd90aa334ca7b852c6ac57e91c9 | 40 | 363 | 323 |
+
+Use the reviewed bundle for the demo. Its 40 judgments cover 11 classes and need independent review before any real evaluation. The ordinary bundle is a control. After the workflow seed, run [demo_checks.sql](../database/demo_checks.sql) in each database. Expect zero reference leaks, image 2 corrected, image 4 removed and image 400 added. The exports have equal counts despite different content.
+
+Do not publish the team archives. The optional subset contains only the 400 numbered PNGs, images.csv, labels.csv and NOTICE.txt with source attribution and license. Its SHA-256 from either input is 1cc0f241af2840b918c400457e9a9b286d4f31ee4950e6fc8d53bf3f37bc5c65. It cannot reproduce the full workflow without private inputs. Check redistribution rights and review image contents before any public release.
