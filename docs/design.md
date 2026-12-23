@@ -42,3 +42,20 @@ The application checks the last active manager during account and membership cha
 | Nguyễn Đình Nam Khánh | React interface, role-based workflows and frontend tests | [Workspace](../frontend/README.md), [frontend tests](../frontend/tests/api.test.ts) |
 
 These responsibilities describe the team's division of work. Several features span more than one member's area.
+
+## From requirements to acceptance checks
+
+| Requirements | Where the design stores the facts | What to check |
+| --- | --- | --- |
+| FR01–02 | AppUser, ProjectMember, Project, Dataset, Label and AuditLog | Revocation blocks further access. Removing the last active manager fails. Referenced catalog rows survive. |
+| FR03–04 | Image, Assignment and Annotation | Two different people occupy the live slots. A replacement preserves the cancelled record. A submitted slot cannot be reassigned. |
+| FR05–06 | ReviewCase and LabelRevision | Concurrent votes produce one outcome. Forced audit sends matching votes to review. A participant cannot decide their own case. |
+| FR07 | ReferenceItem | Annotators cannot see the verified answer. A reviewed demo exports 323 ordinary approvals and zero references per version. |
+| FR08–09 | LabelRevision, DatasetVersion and VersionItem | A correction adds history. Fetching V1 after publishing V2 returns byte-identical content. |
+| FR10 | Dataset, ImageWorkflow and dated LabelRevision rows | Exclude reference items. Group first approvals and corrections separately. Compare both projects with the [three-year fixture](../data/README.md#reproduce-36-months-of-analytics). |
+
+## Decisions following [peer review](https://github.com/Datumi07/DatabaseProject-LabelForge/issues/1)
+
+1. **Unfinished work.** A manager can replace a pending assignment under the image lock. The cancelled row retains its identity and history. Test both reassignment and a submission racing cancellation in [test_releases.py](../tests/test_releases.py).
+2. **Local identifiers.** BR06 ties a revision to a review using dataset, image and case together. BR07 ties an item to its version and its exact image revision. Repeated image numbers across datasets cannot link unrelated decisions. See [the foreign key map](erd-and-relational-schema.md#foreign-key-map).
+3. **Version comparisons.** Show additions, removals and changes with old and new revisions, label text and decision sources. The [SQL checks](../database/demo_checks.sql) demonstrate why equal release sizes alone do not establish equal content.
