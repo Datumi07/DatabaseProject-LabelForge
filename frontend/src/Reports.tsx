@@ -1,5 +1,9 @@
 import { useState } from "react";
 import {
+  Line,
+  LineChart,
+  Legend,
+  Brush,
   PieChart,
   Pie,
   Cell,
@@ -18,7 +22,13 @@ import {
   ClipboardCheck,
   ArrowRight,
 } from "lucide-react";
-import { statuses, type Scope } from "./api";
+import {
+  trendPath,
+  type Trend,
+  type Period,
+  statuses,
+  type Scope,
+} from "./api";
 import type { ManagerView } from "./Manager";
 import {
   human,
@@ -182,6 +192,7 @@ export function Reports({
                 ["Audit corrections", m.audit_corrections, "Selected period"],
               ]}
             />
+
             <div className="charts">
               <section>
                 <h2>Frequently confused pairs</h2>
@@ -236,6 +247,7 @@ export function Reports({
             </section>
           </>
         )}
+        <Trends project={d.project_id} />
       </>
     );
   const stats = statuses.map((s) => ({
@@ -329,5 +341,105 @@ export function Reports({
         </div>
       </section>
     </>
+  );
+}
+
+function Trends({ project }: { project: number }) {
+  const [period, choose] = useState<Period>("month");
+  const { data, error } = useGet<Trend[]>(trendPath(project, period));
+  const latest = data?.at(-1);
+  const axes = (
+    <>
+      <CartesianGrid strokeDasharray="3 4" vertical={false} />
+      <XAxis dataKey="period" minTickGap={20} tick={{ fontSize: 11 }} />
+      <YAxis allowDecimals={false} width={42} />
+      <Tooltip />
+      <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+      {data && data.length > 24 && (
+        <Brush
+          dataKey="period"
+          height={24}
+          startIndex={data.length - 24}
+          stroke="#496784"
+        />
+      )}
+    </>
+  );
+  return (
+    <section>
+      <div className="between tools">
+        <h2>Approval trends · Full project history (UTC)</h2>
+        <select
+          aria-label="Time interval"
+          value={period}
+          onChange={(e) => choose(e.target.value as Period)}
+        >
+          <option value="day">Daily</option>
+          <option value="month">Monthly</option>
+          <option value="year">Yearly</option>
+        </select>
+      </div>
+      {error ? (
+        <p role="alert">Approval trends unavailable. {error}</p>
+      ) : !data ? (
+        <Pending />
+      ) : !latest ? (
+        <p>No approval activity yet.</p>
+      ) : (
+        <>
+          <p>
+            {latest.period} · {latest.initial_approvals} initial approvals ·{" "}
+            {latest.corrections} corrections
+            {latest.previous_approvals != null &&
+              " · " +
+                latest.previous_approvals +
+                " initial approvals in the previous recorded period"}
+          </p>
+          <div className="trend-grid">
+            <div>
+              <h3>Approval Activity</h3>
+              <ResponsiveContainer width="100%" height={270}>
+                <BarChart data={data}>
+                  {axes}
+                  <Bar
+                    dataKey="initial_approvals"
+                    name="Initial approvals"
+                    fill="#2963ba"
+                    radius={[3, 3, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="corrections"
+                    name="Corrections"
+                    fill="#d97706"
+                    radius={[3, 3, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div>
+              <h3>Cumulative Approvals</h3>
+              <ResponsiveContainer width="100%" height={270}>
+                <LineChart data={data}>
+                  {axes}
+                  <Line
+                    type="linear"
+                    dataKey="cumulative_approvals"
+                    name="Cumulative approvals"
+                    stroke="#087e72"
+                    strokeWidth={3}
+                    dot={data.length < 32}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <small>
+            Counts first approvals across all datasets, excluding hidden
+            references. Corrections do not add to the total. Current approval
+            status is shown in the backlog.
+          </small>
+        </>
+      )}
+    </section>
   );
 }
