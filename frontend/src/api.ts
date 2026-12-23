@@ -68,6 +68,8 @@ function explain(detail: unknown, status: number, method: string) {
       .filter(Boolean)
       .join(" ");
   }
+  if (status === 404 && detail === "Not Found")
+    return "This endpoint is unavailable on the current server.";
   if (status === 403) {
     if (detail === "Expected own live assignment")
       return "You can only submit a task currently assigned to you. Refresh your queue.";
@@ -333,6 +335,7 @@ export function message(error: unknown) {
     "409": "Data changed. Refresh before retrying.",
     "413": "PNG exceeds the 10 MiB limit.",
     "422": "Check the submitted fields.",
+    "429": "Too many login attempts. Please try again later.",
     "503": "Service temporarily unavailable. Try again later.",
   };
   return error instanceof HttpError
@@ -403,4 +406,31 @@ export async function correctionCandidates(
       r.workflow_status === "APPROVED" &&
       !excluded.has(r.image_no),
   );
+}
+
+export type Period = "day" | "month" | "year";
+export type Trend = {
+  period: string;
+  initial_approvals: number;
+  corrections: number;
+  cumulative_approvals: number;
+  previous_approvals: number | null;
+};
+export function trendPath(project: number, period: Period) {
+  return "/projects/" + project + "/analytics/trends?granularity=" + period;
+}
+export function listPath(
+  base: string,
+  query: string,
+  sort: string,
+  order: "asc" | "desc",
+  filters: Record<string, string> = {},
+) {
+  const params = new URLSearchParams();
+  if (query.trim()) params.set("q", query.trim());
+  params.set("sort", sort);
+  params.set("order", order);
+  for (const [key, value] of Object.entries(filters))
+    if (value) params.set(key, value);
+  return base + "?" + params;
 }

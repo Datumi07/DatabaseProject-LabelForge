@@ -1,3 +1,4 @@
+import { useList } from "./ListTools";
 import { useState } from "react";
 import { List, LayoutGrid, Upload } from "lucide-react";
 import {
@@ -14,7 +15,6 @@ import {
   useAction,
   Table,
   Modal,
-  SearchBox,
   Photo,
   Paged,
   Pending,
@@ -47,8 +47,7 @@ export function Images({
   assign: boolean;
 }) {
   const root = "/datasets/" + d.dataset_id;
-  const [q, set] = useState(""),
-    [status, filter] = useState(""),
+  const [status, filter] = useState(""),
     [actor, person] = useState(0),
     [grid, toggle] = useState(!assign),
     [selected, select] = useState<State>(),
@@ -59,20 +58,19 @@ export function Images({
       root + "/references",
     );
   const { busy, error, run } = useAction();
+  const list = useList<State>(
+    root + "/images",
+    { image_no: "Image number", workflow_status: "Status" },
+    "Image number",
+    { status, annotator_id: actor ? String(actor) : "" },
+    () => {
+      filter("");
+      person(0);
+    },
+  );
   if (!jobs.data || !members.data || !refs.data)
     return <Pending error={jobs.error || members.error || refs.error} />;
-  const visible = view.rows.filter(
-    (r) =>
-      (!status || status === r.workflow_status) &&
-      String(r.image_no).includes(q.replace("#", "").trim()) &&
-      (!actor ||
-        jobs.data?.some(
-          (j) =>
-            j.image_no === r.image_no &&
-            j.annotator_id === actor &&
-            !j.cancelled_at,
-        )),
-  );
+  const visible = list.data ?? [];
   const label = (id: number | null) => nameOf(view.labels, id);
   const email = (id: number) =>
     members.data?.find((m) => m.user_id === id)?.email ?? "#" + id;
@@ -84,7 +82,7 @@ export function Images({
     <section>
       <div className="between tools">
         <div className="flex tools">
-          <SearchBox value={q} set={set} hint="Image number" />
+          {list.tools}
           <select
             aria-label="Workflow status"
             value={status}
@@ -125,59 +123,72 @@ export function Images({
           </button>
         </div>
       </div>
-      <small>
-        {visible.length} of {view.rows.length} images
-      </small>
-      <Paged
-        key={[q, status, actor, grid].join("/")}
-        rows={visible}
-        size={grid ? 18 : 12}
-        render={(rows) =>
-          grid ? (
-            <div className="photo-grid tools">
-              {rows.map((r) => (
-                <button key={r.image_no} onClick={() => select(r)}>
-                  <Photo d={d} no={r.image_no} />
-                  <b>Image #{r.image_no}</b>
-                  <Badge value={r.workflow_status} />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <Table
-              head={["Image", "Status", "Annotators", "Latest approval", ""]}
-            >
-              {rows.map((r) => (
-                <tr key={r.image_no}>
-                  <td>
-                    #{r.image_no}
-                    {ref(r.image_no) && <small>Reference</small>}
-                  </td>
-                  <td>
-                    <Badge value={r.workflow_status} />
-                  </td>
-                  <td>
-                    {live(r.image_no).map((j) => (
-                      <small key={j.assignment_id}>
-                        {email(j.annotator_id)} {j.submitted_at ? "✓" : ""}
-                      </small>
-                    ))}
-                  </td>
-                  <td>
-                    {label(r.approved_label_id)}
-                    {r.revision_no && " · r" + r.revision_no}
-                  </td>
-                  <td>
-                    <button onClick={() => select(r)}>
-                      {d.status === "ACTIVE" ? "Manage" : "View"}
+      {!list.data ? (
+        <Pending error={list.error} />
+      ) : (
+        <>
+          {" "}
+          <small>
+            {visible.length} of {view.rows.length} images
+          </small>
+          <Paged
+            key={list.path + grid}
+            rows={visible}
+            size={grid ? 18 : 12}
+            render={(rows) =>
+              grid ? (
+                <div className="photo-grid tools">
+                  {rows.map((r) => (
+                    <button key={r.image_no} onClick={() => select(r)}>
+                      <Photo d={d} no={r.image_no} />
+                      <b>Image #{r.image_no}</b>
+                      <Badge value={r.workflow_status} />
                     </button>
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          )
-        }
-      />
+                  ))}
+                </div>
+              ) : (
+                <Table
+                  head={[
+                    "Image",
+                    "Status",
+                    "Annotators",
+                    "Latest approval",
+                    "",
+                  ]}
+                >
+                  {rows.map((r) => (
+                    <tr key={r.image_no}>
+                      <td>
+                        #{r.image_no}
+                        {ref(r.image_no) && <small>Reference</small>}
+                      </td>
+                      <td>
+                        <Badge value={r.workflow_status} />
+                      </td>
+                      <td>
+                        {live(r.image_no).map((j) => (
+                          <small key={j.assignment_id}>
+                            {email(j.annotator_id)} {j.submitted_at ? "✓" : ""}
+                          </small>
+                        ))}
+                      </td>
+                      <td>
+                        {label(r.approved_label_id)}
+                        {r.revision_no && " · r" + r.revision_no}
+                      </td>
+                      <td>
+                        <button onClick={() => select(r)}>
+                          {d.status === "ACTIVE" ? "Manage" : "View"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </Table>
+              )
+            }
+          />
+        </>
+      )}
       {d.status === "ACTIVE" && upload && (
         <Modal title="Upload a PNG" close={() => !busy && show(false)}>
           <form
@@ -349,7 +360,16 @@ function Manage({
                 const f = new FormData(e.currentTarget),
                   reason = String(f.get("reason")).trim(),
                   replacement = Number(f.get("replacement"));
-                if (!reason) return;
+                if (!reason) {
+                  const input = e.currentTarget.querySelector<HTMLInputElement>(
+                    'input[name="reason" onInput={e=>e.currentTarget.setCustomValidity("")}]',
+                  )!;
+                  input.setCustomValidity(
+                    "Enter a reason for changing this assignment.",
+                  );
+                  input.reportValidity();
+                  return;
+                }
                 if (replacement)
                   save("/reassign", {
                     slot_no: slot,
@@ -374,6 +394,7 @@ function Manage({
                 required
                 maxLength={512}
                 name="reason"
+                onInput={(e) => e.currentTarget.setCustomValidity("")}
                 placeholder="Reason"
               />
               <button disabled={busy}>Update slot {slot}</button>
@@ -399,48 +420,55 @@ function Manage({
   );
 }
 export function History({ d, view }: { d: Scope; view: View }) {
-  const { data, error } = useGet<Review[]>(
-    "/datasets/" + d.dataset_id + "/reviews?open_only=false",
+  const { data, error, tools, path } = useList<Review>(
+    "/datasets/" + d.dataset_id + "/reviews",
+    { opened_at: "Date", image_no: "Image number", case_type: "Case type" },
+    "Image, case type or reason",
+    { open_only: "false" },
   );
-  const [q, set] = useState("");
-  if (!data) return <Pending error={error} />;
   const label = (id: number | null) => nameOf(view.labels, id);
   return (
     <section>
-      <SearchBox value={q} set={set} hint="Image, case type or reason" />
-      <Paged
-        key={q}
-        rows={data.filter((r) =>
-          (r.image_no + " " + r.case_type + " " + (r.decision_reason ?? ""))
-            .toLowerCase()
-            .includes(q.toLowerCase()),
-        )}
-        render={(rows) => (
-          <Table
-            head={["Image / case", "Type", "Annotations", "Decision", "Reason"]}
-          >
-            {rows.map((r) => (
-              <tr key={r.image_no + "-" + r.case_no}>
-                <td>
-                  #{r.image_no} / {r.case_no}
-                  <small>{stamp(r.opened_at)}</small>
-                </td>
-                <td>
-                  <Badge value={r.case_type} />
-                </td>
-                <td>
-                  {label(r.first_label_id)}
-                  <small>{label(r.second_label_id)}</small>
-                </td>
-                <td>
-                  {r.resolved_at ? label(r.approved_label_id) : "Pending"}
-                </td>
-                <td className="wrap">{r.decision_reason ?? "—"}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      />
+      {tools}
+      {!data ? (
+        <Pending error={error} />
+      ) : (
+        <Paged
+          key={path}
+          rows={data}
+          render={(rows) => (
+            <Table
+              head={[
+                "Image / case",
+                "Type",
+                "Annotations",
+                "Decision",
+                "Reason",
+              ]}
+            >
+              {rows.map((r) => (
+                <tr key={r.image_no + "-" + r.case_no}>
+                  <td>
+                    #{r.image_no} / {r.case_no}
+                    <small>{stamp(r.opened_at)}</small>
+                  </td>
+                  <td>
+                    <Badge value={r.case_type} />
+                  </td>
+                  <td>
+                    {label(r.first_label_id)}
+                    <small>{label(r.second_label_id)}</small>
+                  </td>
+                  <td>
+                    {r.resolved_at ? label(r.approved_label_id) : "Pending"}
+                  </td>
+                  <td className="wrap">{r.decision_reason ?? "—"}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        />
+      )}
     </section>
   );
 }

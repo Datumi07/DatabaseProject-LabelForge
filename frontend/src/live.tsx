@@ -36,7 +36,6 @@ import {
   type Account,
   type Dataset,
   type Scope,
-  type Label,
 } from "./api";
 import { Catalog, Accounts, Audit } from "./Catalog";
 import { Images as Gallery, History } from "./Manager";
@@ -111,7 +110,7 @@ function App() {
                 exit(
                   e instanceof Error && e.message === "401"
                     ? "Incorrect email or password."
-                    : "Cannot connect to the API. Check the server and try again.",
+                    : message(e),
                 );
               } finally {
                 wait(false);
@@ -170,6 +169,7 @@ function Shell({
   update: (s: { me: Account; projects: Project[] }) => void;
 }) {
   const [drafts, saveDrafts] = useState<import("./Tasks").Drafts>({});
+  const [membershipProject, setMembershipProject] = useState(0);
   const [pid, project] = useState(0),
     [did, dataset] = useState(0),
     [page, pick] = useState(""),
@@ -360,16 +360,19 @@ function Shell({
           )}
           <div key={[p?.project_id, d?.dataset_id, current, version].join("-")}>
             {current === "Accounts" ? (
-              <Accounts me={me} refresh={refresh} />
+              <Accounts
+                me={me}
+                refresh={refresh}
+                selected={membershipProject}
+                pick={setMembershipProject}
+              />
             ) : current === "Audit history" ? (
               <Audit />
             ) : !items.data ? (
               <Pending error={items.error} />
             ) : catalog ? (
-              <CatalogPane
+              <Catalog
                 kind={current}
-                projects={projects}
-                datasets={list}
                 pid={p?.project_id ?? 0}
                 refresh={refresh}
                 open={(id) => {
@@ -424,18 +427,6 @@ function Shell({
 function importDatasets(p: Project, s: AbortSignal) {
   return request<Dataset[]>("/projects/" + p.project_id + "/datasets", s).then(
     (rows) => rows.filter((x) => x.project_id === p.project_id),
-  );
-}
-function CatalogPane(props: Omit<Parameters<typeof Catalog>[0], "labels">) {
-  const labels = useRead<Label[]>(String(props.pid), (s) =>
-    props.kind === "Labels"
-      ? request<Label[]>("/projects/" + props.pid + "/labels", s)
-      : Promise.resolve([]),
-  );
-  return labels.data ? (
-    <Catalog {...props} labels={labels.data} />
-  ) : (
-    <Pending error={labels.error} />
   );
 }
 function Workspace({

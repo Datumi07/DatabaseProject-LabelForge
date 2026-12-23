@@ -1,3 +1,4 @@
+import { useList } from "./ListTools";
 import { useState } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import {
@@ -27,30 +28,35 @@ import {
 type Entry = { id: number; name: string; active: boolean; rate?: number };
 export function Catalog({
   kind,
-  projects,
-  datasets,
-  labels,
   pid,
   refresh,
   open,
 }: {
   kind: string;
-  projects: Project[];
-  datasets: Dataset[];
-  labels: Label[];
   pid: number;
   refresh: () => void;
   open: (id: number) => void;
 }) {
-  const [q, set] = useState(""),
-    [editing, edit] = useState<Entry>(),
+  const [editing, edit] = useState<Entry>(),
     [deleting, remove] = useState<Entry>();
   const { busy, error, run, clearError } = useAction();
   const projectsPage = kind === "Projects",
     isLabel = kind === "Labels";
   const noun = kind.slice(0, -1).toLowerCase();
+  const base = projectsPage
+    ? "/projects"
+    : "/projects/" + pid + "/" + kind.toLowerCase();
+
+  const list = useList<Project | Dataset | Label>(
+    base,
+    isLabel
+      ? { label_id: "ID", label_name: "Label name", is_active: "Active" }
+      : { [noun + "_id"]: "ID", name: "Name", status: "Status" },
+    "Search " + noun + " name",
+  );
+  const rows = list.data ?? [];
   const entries: Entry[] = projectsPage
-    ? projects
+    ? (rows as Project[])
         .filter((p) => p.project_role === "MANAGER")
         .map((p) => ({
           id: p.project_id,
@@ -59,25 +65,22 @@ export function Catalog({
           rate: p.audit_rate,
         }))
     : isLabel
-      ? labels.map((l) => ({
+      ? (rows as Label[]).map((l) => ({
           id: l.label_id,
           name: l.label_name,
           active: l.is_active,
         }))
-      : datasets.map((d) => ({
+      : (rows as Dataset[]).map((d) => ({
           id: d.dataset_id,
           name: d.name,
           active: d.status === "ACTIVE",
         }));
-  const base = projectsPage
-    ? "/projects"
-    : "/projects/" + pid + "/" + kind.toLowerCase();
   const path = (id: number) =>
     id ? (!projectsPage && !isLabel ? "/datasets" : base) + "/" + id : base;
   return (
     <section>
       <div className="between tools">
-        <SearchBox value={q} set={set} />
+        {list.tools}
         <button
           className="primary"
           onClick={() => edit({ id: 0, name: "", active: true, rate: 0.1 })}
@@ -86,59 +89,64 @@ export function Catalog({
           New {noun}
         </button>
       </div>
-      <Paged
-        rows={entries.filter((e) =>
-          e.name.toLowerCase().includes(q.toLowerCase()),
-        )}
-        render={(rows) => (
-          <Table
-            head={[
-              "ID",
-              "Name",
-              "Status",
-              ...(projectsPage ? ["Audit rate"] : []),
-              "Actions",
-            ]}
-          >
-            {rows.map((e) => (
-              <tr key={e.id}>
-                <td>#{e.id}</td>
-                <td>
-                  {isLabel ? (
-                    e.name
-                  ) : (
-                    <button className="link" onClick={() => open(e.id)}>
-                      {e.name}
-                    </button>
+      {!list.data ? (
+        <Pending error={list.error} />
+      ) : (
+        <Paged
+          key={list.path}
+          rows={entries}
+          render={(rows) => (
+            <Table
+              head={[
+                "ID",
+                "Name",
+                "Status",
+                ...(projectsPage ? ["Audit rate"] : []),
+                "Actions",
+              ]}
+            >
+              {rows.map((e) => (
+                <tr key={e.id}>
+                  <td>#{e.id}</td>
+                  <td>
+                    {isLabel ? (
+                      e.name
+                    ) : (
+                      <button className="link" onClick={() => open(e.id)}>
+                        {e.name}
+                      </button>
+                    )}
+                  </td>
+                  <td>
+                    <Badge
+                      value={
+                        e.active ? "ACTIVE" : isLabel ? "INACTIVE" : "ARCHIVED"
+                      }
+                    />
+                  </td>
+                  {projectsPage && (
+                    <td>{Number((e.rate! * 100).toFixed(2))}%</td>
                   )}
-                </td>
-                <td>
-                  <Badge
-                    value={
-                      e.active ? "ACTIVE" : isLabel ? "INACTIVE" : "ARCHIVED"
-                    }
-                  />
-                </td>
-                {projectsPage && <td>{Number((e.rate! * 100).toFixed(2))}%</td>}
-                <td>
-                  <div className="flex">
-                    <button onClick={() => edit(e)}>
-                      <Pencil />
-                      Edit
-                    </button>
-                    <button
-                      aria-label={"Delete " + e.name}
-                      onClick={() => remove(e)}
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      />
+                  <td>
+                    <div className="flex">
+                      <button onClick={() => edit(e)}>
+                        <Pencil />
+                        Edit
+                      </button>
+                      <button
+                        aria-label={"Delete " + e.name}
+                        onClick={() => remove(e)}
+                      >
+                        <Trash2 />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        />
+      )}
       {editing && (
         <Modal
           title={(editing.id ? "Edit " : "New ") + noun}
@@ -330,19 +338,27 @@ export function Audit() {
   );
 }
 export function Accounts({
+  selected,
+  pick,
   me,
   refresh,
 }: {
+  selected: number;
+  pick: (id: number) => void;
   me: Account;
   refresh: () => void;
 }) {
-  const users = useGet<Account[]>("/users"),
+  const users = useList<Account>(
+      "/users",
+      { user_id: "ID", email: "Email", is_active: "Active" },
+      "Search email",
+    ),
     projects = useGet<Project[]>("/admin/projects");
-  const [selected, pick] = useState(0);
-  const id = selected || projects.data?.[0]?.project_id;
+  const id =
+    projects.data?.find((p) => p.project_id === selected)?.project_id ??
+    projects.data?.[0]?.project_id;
   const { busy, error, run } = useAction();
-  if (!users.data || !projects.data)
-    return <Pending error={users.error || projects.error} />;
+  if (!projects.data) return <Pending error={projects.error} />;
   return (
     <section>
       <h2>Accounts</h2>
@@ -353,14 +369,20 @@ export function Accounts({
           const f = new FormData(e.currentTarget);
           run(async () => {
             await request("/users", undefined, {
-              email: f.get("email"),
+              email: String(f.get("email")).trim(),
               password: f.get("password"),
             });
             refresh();
           });
         }}
       >
-        <input type="email" required placeholder="Email" name="email" />
+        <input
+          type="email"
+          maxLength={254}
+          required
+          placeholder="Email"
+          name="email"
+        />
         <input
           type="password"
           autoComplete="new-password"
@@ -386,13 +408,24 @@ export function Accounts({
           </option>
         ))}
       </select>
-      <MemberTable
-        key={id}
-        id={id}
-        users={users.data}
-        me={me}
-        refresh={refresh}
-      />
+      {users.tools}
+      {!users.data ? (
+        <Pending error={users.error} />
+      ) : (
+        <Paged
+          key={users.path}
+          rows={users.data}
+          render={(items) => (
+            <MemberTable
+              key={id}
+              id={id}
+              users={items}
+              me={me}
+              refresh={refresh}
+            />
+          )}
+        />
+      )}
     </section>
   );
 }
