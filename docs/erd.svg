@@ -1,0 +1,539 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="1770" viewBox="-30 0 2160 1770" font-family="Arial, sans-serif"><title>LabelForge entity relationships and keys</title><rect x="-30" width="2160" height="1770" fill="white"/>
+<text x="80" y="59" font-size="37" font-weight="700" fill="#112e4c" text-anchor="start" >LabelForge</text>
+<text x="305" y="59" font-size="31" font-weight="400" fill="#173450" text-anchor="start" >Entity relationships and keys</text>
+<text x="2020" y="57" font-size="21" font-weight="500" fill="#415b70" text-anchor="end" >MySQL 8   /   14 tables   /   23 foreign keys</text>
+<g id="AppUser" transform="translate(80 485)"><rect width="380" height="230" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#183f62"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >AppUser</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >user_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >PK</text>
+<text x="14" y="101" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >email</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v254</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >UK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >password_hash</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >varbinary255</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >password_iv ?</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >binary16</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >is_admin</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >flag</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<text x="14" y="221" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >is_active</text>
+<text x="202" y="221" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >flag</text>
+<text x="366" y="221" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+</g>
+<g id="Project" transform="translate(600 145)"><rect width="380" height="170" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#183f62"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >Project</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >project_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >PK</text>
+<text x="14" y="101" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >name</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v160</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >audit_rate</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >rate</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >status</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v16</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+</g>
+<g id="ProjectMember" transform="translate(80 145)"><rect width="380" height="140" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#183f62"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >ProjectMember</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >project_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >PK, FK</text>
+<text x="14" y="101" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >user_id</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >PK, FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >project_role</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v16</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+</g>
+<g id="Dataset" transform="translate(1120 145)"><rect width="380" height="230" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#183f62"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >Dataset</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >dataset_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >PK</text>
+<text x="14" y="101" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >project_id</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >name</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v160</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >status</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v16</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >last_image_no</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<text x="14" y="221" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >last_version_no</text>
+<text x="202" y="221" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="221" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+</g>
+<g id="Label" transform="translate(600 510)"><rect width="380" height="170" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#183f62"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >Label</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >label_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >PK</text>
+<text x="14" y="101" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >project_id</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >label_name</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v128</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >is_active</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >flag</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+</g>
+<g id="Image" transform="translate(1120 485)"><rect width="380" height="230" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#183f62"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >Image</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >dataset_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >PK, FK</text>
+<text x="14" y="101" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >image_no</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" >PK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >file_path</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v1024</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >file_sha256</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >digest</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >last_case_no</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+<text x="14" y="221" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >last_revision_no</text>
+<text x="202" y="221" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="221" font-size="15" font-weight="700" fill="#183f62" text-anchor="end" ></text>
+</g>
+<g id="Assignment" transform="translate(80 935)"><rect width="380" height="380" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#066d6c"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >Assignment</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >assignment_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK</text>
+<text x="14" y="101" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >dataset_id</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >image_no</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >slot_no</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >slot</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >annotator_id</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<text x="14" y="221" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >assigned_by</text>
+<text x="202" y="221" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="221" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<rect x="1" y="230" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="251" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >assigned_at</text>
+<text x="202" y="251" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >ts</text>
+<text x="366" y="251" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+<text x="14" y="281" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >cancelled_at ?</text>
+<text x="202" y="281" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >ts</text>
+<text x="366" y="281" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+<rect x="1" y="290" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="311" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >cancelled_by ?</text>
+<text x="202" y="311" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="311" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<text x="14" y="341" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >cancel_reason ?</text>
+<text x="202" y="341" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v512</text>
+<text x="366" y="341" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+<rect x="1" y="350" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="371" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >live_marker ?</text>
+<text x="202" y="371" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >marker</text>
+<text x="366" y="371" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+</g>
+<g id="Annotation" transform="translate(600 1470)"><rect width="380" height="140" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#066d6c"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >Annotation</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >assignment_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK, FK</text>
+<text x="14" y="101" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >label_id</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >submitted_at</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >ts</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+</g>
+<g id="ReferenceItem" transform="translate(600 970)"><rect width="380" height="140" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#066d6c"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >ReferenceItem</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >dataset_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK, FK</text>
+<text x="14" y="101" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >image_no</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK, FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >verified_label_id</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+</g>
+<g id="ReviewCase" transform="translate(1120 955)"><rect width="380" height="320" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#066d6c"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >ReviewCase</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >dataset_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK, FK</text>
+<text x="14" y="101" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >image_no</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK, FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >case_no</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK</text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >case_type</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v16</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >opened_at</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >ts</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+<text x="14" y="221" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >reviewer_id ?</text>
+<text x="202" y="221" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="221" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<rect x="1" y="230" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="251" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >resolved_at ?</text>
+<text x="202" y="251" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >ts</text>
+<text x="366" y="251" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+<text x="14" y="281" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >decision_reason ?</text>
+<text x="202" y="281" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v512</text>
+<text x="366" y="281" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+<rect x="1" y="290" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="311" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >open_marker ?</text>
+<text x="202" y="311" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >marker</text>
+<text x="366" y="311" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+</g>
+<g id="LabelRevision" transform="translate(1640 955)"><rect width="380" height="230" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#066d6c"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >LabelRevision</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >dataset_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK, FK</text>
+<text x="14" y="101" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >image_no</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK, FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >revision_no</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >PK</text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >label_id</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >case_no ?</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" >FK</text>
+<text x="14" y="221" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >approved_at</text>
+<text x="202" y="221" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >ts</text>
+<text x="366" y="221" font-size="15" font-weight="700" fill="#066d6c" text-anchor="end" ></text>
+</g>
+<g id="DatasetVersion" transform="translate(1640 145)"><rect width="380" height="200" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#544578"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >DatasetVersion</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >dataset_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >PK, FK</text>
+<text x="14" y="101" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >version_no</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >PK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >published_by</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >FK</text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >published_at ?</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >ts</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#544578" text-anchor="end" ></text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >csv_sha256 ?</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >digest</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#544578" text-anchor="end" ></text>
+</g>
+<g id="VersionItem" transform="translate(1640 510)"><rect width="380" height="200" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#544578"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >VersionItem</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >dataset_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >PK, FK</text>
+<text x="14" y="101" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >version_no</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >PK, FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >image_no</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >PK, FK</text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >revision_no</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >seq</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >FK</text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >exported_label</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v128</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#544578" text-anchor="end" ></text>
+</g>
+<g id="AuditLog" transform="translate(80 1460)"><rect width="380" height="260" fill="#fff" stroke="#859aad" stroke-width="1.5"/><rect width="380" height="50" fill="#544578"/>
+<text x="16" y="33" font-size="23" font-weight="700" fill="white" text-anchor="start" >AuditLog</text>
+<rect x="1" y="50" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="71" font-size="17" font-weight="700" fill="#132f45" text-anchor="start" >log_id</text>
+<text x="202" y="71" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="71" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >PK</text>
+<text x="14" y="101" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >actor_id ?</text>
+<text x="202" y="101" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >id</text>
+<text x="366" y="101" font-size="15" font-weight="700" fill="#544578" text-anchor="end" >FK</text>
+<rect x="1" y="110" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="131" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >action</text>
+<text x="202" y="131" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v64</text>
+<text x="366" y="131" font-size="15" font-weight="700" fill="#544578" text-anchor="end" ></text>
+<text x="14" y="161" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >entity_type</text>
+<text x="202" y="161" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v32</text>
+<text x="366" y="161" font-size="15" font-weight="700" fill="#544578" text-anchor="end" ></text>
+<rect x="1" y="170" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="191" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >entity_key</text>
+<text x="202" y="191" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >v128</text>
+<text x="366" y="191" font-size="15" font-weight="700" fill="#544578" text-anchor="end" ></text>
+<text x="14" y="221" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >detail</text>
+<text x="202" y="221" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >text</text>
+<text x="366" y="221" font-size="15" font-weight="700" fill="#544578" text-anchor="end" ></text>
+<rect x="1" y="230" width="378" height="30" fill="#f1f5f8"/>
+<text x="14" y="251" font-size="17" font-weight="400" fill="#132f45" text-anchor="start" >occurred_at</text>
+<text x="202" y="251" font-size="16" font-weight="400" fill="#405c72" text-anchor="start" >ts</text>
+<text x="366" y="251" font-size="15" font-weight="700" fill="#544578" text-anchor="end" ></text>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="215,485 215,285" />
+<g transform="translate(215 485) rotate(-90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(215 285) rotate(90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="600,219 460,219" />
+<g transform="translate(600 219) rotate(180)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(460 219) rotate(0)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="980,219 1120,219" stroke-dasharray="8 6"/>
+<g transform="translate(980 219) rotate(0)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1120 219) rotate(180)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="790,315 790,510" stroke-dasharray="8 6"/>
+<g transform="translate(790 315) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(790 510) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="1310,375 1310,485" />
+<g transform="translate(1310 375) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1310 485) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="1195,715 1195,769 404,769 404,935" stroke-dasharray="8 6"/>
+<g transform="translate(1195 715) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(404 935) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="128,715 128,935" stroke-dasharray="8 6"/>
+<g transform="translate(128 715) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(128 935) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="220,715 220,935" stroke-dasharray="8 6"/>
+<g transform="translate(220 715) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(220 935) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="312,715 312,935" stroke-dasharray="8 6"/>
+<g transform="translate(312 715) rotate(90)"><path d="M10 -9V9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+<g transform="translate(312 935) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="303,1315 303,1388 720,1388 720,1470" />
+<g transform="translate(303 1315) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(720 1470) rotate(-90)"><path d="M10 -9V9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="600,600 534,600 534,1540 600,1540" stroke-dasharray="8 6"/>
+<g transform="translate(600 600) rotate(180)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(600 1540) rotate(180)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="1120,605 1052,605 1052,1040 980,1040" />
+<g transform="translate(1120 605) rotate(180)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(980 1040) rotate(0)"><path d="M10 -9V9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="760,680 760,970" stroke-dasharray="8 6"/>
+<g transform="translate(760 680) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(760 970) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="1310,715 1310,955" />
+<g transform="translate(1310 715) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1310 955) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="460,673 485,673 485,840 1185,840 1185,955" stroke-dasharray="8 6"/>
+<g transform="translate(460 673) rotate(0)"><path d="M10 -9V9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+<g transform="translate(1185 955) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="1500,605 1569,605 1569,889 1750,889 1750,955" />
+<g transform="translate(1500 605) rotate(0)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1750 955) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="874,680 874,907 1022,907 1022,1330 1830,1330 1830,1185" stroke-dasharray="8 6"/>
+<g transform="translate(874 680) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1830 1185) rotate(90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="1500,1050 1640,1050" stroke-dasharray="8 6"/>
+<g transform="translate(1500 1050) rotate(0)"><path d="M10 -9V9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+<g transform="translate(1640 1050) rotate(180)"><path d="M10 -9V9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="1500,219 1640,219" />
+<g transform="translate(1500 219) rotate(0)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1640 219) rotate(180)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="80,538 32,538 32,100 1830,100 1830,145" stroke-dasharray="8 6"/>
+<g transform="translate(80 538) rotate(180)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1830 145) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#1d4e70" stroke-width="2.2"><polyline points="1830,345 1830,510" />
+<g transform="translate(1830 345) rotate(90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1830 510) rotate(-90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="1930,955 1930,710" stroke-dasharray="8 6"/>
+<g transform="translate(1930 955) rotate(-90)"><path d="M10 -9V9"/>
+<path d="M17 -9V9"/>
+</g>
+<g transform="translate(1930 710) rotate(90)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<g fill="none" stroke="#647588" stroke-width="2.2"><polyline points="80,650 32,650 32,1590 80,1590" stroke-dasharray="8 6"/>
+<g transform="translate(80 650) rotate(180)"><path d="M10 -9V9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+<g transform="translate(80 1590) rotate(180)"><path d="M0 -9L15 0L0 9"/>
+<circle cx="22" cy="0" r="6" fill="white"/>
+</g>
+</g>
+<text x="215" y="393" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">holds</text>
+<text x="530" y="224" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">admits</text>
+<text x="1050" y="224" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">contains</text>
+<text x="790" y="435" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">defines</text>
+<text x="1310" y="433" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">contains</text>
+<text x="605" y="774" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">receives</text>
+<text x="128" y="836" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">annotates</text>
+<text x="220" y="836" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">assigns</text>
+<text x="312" y="836" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">cancels</text>
+<text x="417" y="1393" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">yields</text>
+<text x="534" y="1195" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">classifies</text>
+<text x="1052" y="902" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">has</text>
+<text x="760" y="903" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">verifies</text>
+<text x="1310" y="836" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">undergoes</text>
+<text x="932" y="845" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">resolves</text>
+<text x="1569" y="767" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">accumulates</text>
+<text x="1440" y="1335" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">specifies</text>
+<text x="1570" y="1055" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">produces</text>
+<text x="1570" y="224" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">publishes</text>
+<text x="952" y="105" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">publishes</text>
+<text x="1830" y="432" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">includes</text>
+<text x="1930" y="837" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">supplies</text>
+<text x="32" y="1135" font-size="16" font-weight="500" fill="#34516a" text-anchor="middle" stroke="white" stroke-width="7" paint-order="stroke">performs</text>
+<text x="1120" y="1474" font-size="24" font-weight="700" fill="#173450" text-anchor="start" >Reading the diagram</text>
+<text x="1120" y="1516" font-size="19" font-weight="400" fill="#334f66" text-anchor="start" xml:space="preserve">PK   Primary key       FK   Foreign key       UK   Unique key       ?   Nullable</text>
+<text x="1120" y="1549" font-size="19" font-weight="400" fill="#334f66" text-anchor="start" xml:space="preserve">Solid lines show identifying relationships. Dashed lines show non-identifying ones.</text>
+<text x="1120" y="1582" font-size="19" font-weight="400" fill="#334f66" text-anchor="start" xml:space="preserve">Two bars mean exactly one. A circle allows zero. A fork allows many.</text>
+<text x="1120" y="1615" font-size="19" font-weight="400" fill="#334f66" text-anchor="start" xml:space="preserve">id   BIGINT       seq   INT       slot / flag   TINYINT       All four are unsigned.</text>
+<text x="1120" y="1648" font-size="19" font-weight="400" fill="#334f66" text-anchor="start" xml:space="preserve">ts   UTC DATETIME(6)       rate   DECIMAL(5,4)       marker   Virtual TINYINT</text>
+<text x="1120" y="1681" font-size="19" font-weight="400" fill="#334f66" text-anchor="start" xml:space="preserve">vN   VARCHAR(N)       digest   BINARY(32)       binary16   BINARY(16)</text>
+<text x="1120" y="1714" font-size="19" font-weight="400" fill="#334f66" text-anchor="start" xml:space="preserve">varbinary255   VARBINARY(255)       text   TEXT</text>
+</svg>

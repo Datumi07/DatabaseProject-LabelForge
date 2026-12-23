@@ -123,16 +123,28 @@ class ApiTests(unittest.TestCase):
         password = secrets.token_urlsafe(16)
         user = self.api("manager", "POST", "/users", 201, json={"email": email, "password": password})
         self.assertNotIn("password_hash", user)
+        self.assertNotIn("password_iv", user)
         login = self.client.post("/api/auth/token", data={"username": email, "password": password})
         self.headers["temporary"] = {"Authorization": "Bearer " + login.json()["access_token"]}
         member = f"{self.project}/members/{user['user_id']}"
         self.api("manager", "PUT", member, 204, json={"project_role": "ANNOTATOR"})
         self.api("temporary", "GET", self.project)
+        self.api("manager", "PUT", member, 204, json={"project_role": "REVIEWER"})
         self.api("manager", "DELETE", member, 204)
         self.api("temporary", "GET", self.project, 403)
         self.api("manager", "PUT", f"/users/{user['user_id']}/status", 204, json={"is_active": False})
         self.api("temporary", "GET", "/auth/me", 401)
-        self.api("manager", "GET", "/audit?limit=1")
+        entries = self.api("manager", "GET", "/audit?limit=5")
+        uid = str(user["user_id"])
+        key = self.project.split("/")[-1] + "/" + uid
+        self.assertEqual([(e["actor_id"], e["action"], e["entity_key"], e["detail"])
+                          for e in reversed(entries)], [
+            (1, "USER_CREATED", uid, "is_active=1"),
+            (1, "MEMBER_GRANTED", key, "ANNOTATOR"),
+            (1, "MEMBER_UPDATED", key, "ANNOTATOR -> REVIEWER"),
+            (1, "MEMBER_REVOKED", key, "REVIEWER"),
+            (1, "USER_DEACTIVATED", uid, "is_active=0"),
+        ])
 
     def test_ownership_and_composite_keys(self):
         self.assertEqual(self.client.get("/api/projects").status_code, 401)

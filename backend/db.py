@@ -46,6 +46,18 @@ def transaction(db):
         raise
 
 
+@contextmanager
+def audited_transaction(db, actor_id: int):
+    """Scope the catalog triggers' actor to this write, even on rollback."""
+    with transaction(db):
+        execute(db, "SET @lf_actor = %s", (actor_id,))
+        try:
+            yield
+        finally:
+            # Session variables survive both COMMIT and ROLLBACK.
+            execute(db, "SET @lf_actor = NULL")
+
+
 def rows(db, sql, args=()):
     with db.cursor(dictionary=True) as cursor:
         cursor.execute(sql, args)

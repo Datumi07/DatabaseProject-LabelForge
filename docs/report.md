@@ -8,6 +8,12 @@ We tested this question with two releases of Vietnamese traffic signs. Both rele
 
 ## Data and method
 
+![LabelForge entity relationships and keys](erd.png)
+
+[Vector ERD](erd.svg) · [Relational schema and 3NF analysis](erd-and-relational-schema.md)
+
+The `DailyProjectApproval` view counts first approvals and later corrections per project and UTC day. It excludes hidden reference tasks from both counts. The workflow totals below include all tasks and describe current state.
+
 We used the [Vietnam Traffic Sign dataset](https://huggingface.co/datasets/thanhhiepvos/vietnam_traffic_sign/tree/d869116a5f89e9ba2aa36b1c0582a39c310e3d0c/archive) by thanhhiepvos under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The [preparation scripts](../data/preparation/) crop YOLO boxes, filter small and duplicate crops, assign local numbers and save PNG files. Each bundle contains 400 images across 12 classes. One bundle includes 40 reference answers. The other contains none.
 
 The [seed script](../data/seed_workflow.py) simulates submissions, disagreement, reassignment and correction through the database procedures. It deliberately creates a wrong agreement. These outcomes test the software. They cannot estimate how often human annotators make mistakes.
@@ -33,17 +39,19 @@ After publishing V2, the seed script exported V1 again and compared the complete
 
 ## Review queue query
 
-We ran [EXPLAIN ANALYZE](../database/review_queue_plan.sql) twice on the same 400-image database without references. The first query ignored the queue index. The second allowed MySQL to choose the plan. Both returned the same 11 open cases.
+**Original index.** We ran [EXPLAIN ANALYZE](../database/review_queue_plan.sql) twice on the same 400-image database without references. The first query ignored the queue index. The second allowed MySQL to choose the plan. Both returned the same 11 open cases.
 
 | Access path | Rows from the lookup | Rows after filtering | Time to last row at the sort |
 | --- | ---: | ---: | ---: |
 | Primary key by dataset | 59 | 11 | 0.261 ms |
 | Covering review_queue index | 11 | 11 | 0.0243 ms |
 
-The index starts with the open marker, so MySQL could skip closed cases in this dataset. Both plans still sorted the results. This was one local run on MySQL 8.4.13 with a small table. Cache state and query order can affect timings. The query isolates case lookup and excludes the API joins, network and browser. With many datasets, the same index can also read open cases from other datasets.
+The original index started with the open marker and opening time. Both plans sorted the results. These timings come from one local run on MySQL 8.4.13. Cache state and query order can affect them.
+
+**Current index.** We repeated the query on MySQL 8.4.11 with four synthetic datasets, each containing 100 review cases with 11 open. Ignoring the index read 100 rows for the selected dataset and sorted the 11 matches. MySQL chose a covering lookup on `review_queue(dataset_id, open_marker, opened_at, image_no, case_no)` using both equality filters. It read 11 rows without a separate sort. Both experiments isolate case lookup and exclude API joins, network and browser costs.
 
 ## Verification and limits
 
-The [API suite](../tests/test_api.py) and [release suite](../tests/test_releases.py) passed all 22 tests, including simultaneous submissions, cancellation races, access changes and rollback. The [frontend suite](../frontend/tests/api.test.ts) passed all 13 checks separately on the color demo and both photo bundles. The live photo test requested all 400 PNGs. The tested setup used Node 24, pnpm 11.25 and Python 3.12.
+The [API suite](../tests/test_api.py) and [release suite](../tests/test_releases.py) passed all 25 tests on MySQL 8.4.11 and Python 3.13. Coverage includes concurrent submissions, cancellation races, account and membership audit events, binary credentials, index order, daily counts and reference exclusion. The earlier [frontend suite](../frontend/tests/api.test.ts) passed all 13 checks separately on the color demo and both photo bundles using Node 24, pnpm 11.25 and Python 3.12. The live photo test requested all 400 PNGs.
 
 The color demo runs without external images. Reproducing the exact photo counts requires the same prepared bundle and reference list. A fresh download can produce a different selection. The evaluation does not cover production load, all browsers or real annotation accuracy. See the [reproduction guide](../README.md#run-labelforge-locally) and [live walkthrough](demo.md).

@@ -46,8 +46,8 @@ The catalog describes the current name. VersionItem records the text the manager
 **Why did image 4 disappear?**  
 The correction case was open when the team published V2. Its existing decision still belongs to V1. A later approval can make the image eligible again.
 
-**Why use an index if the result still needs sorting?**  
-On the tested dataset the queue index read 11 candidate rows instead of 59. Sorting remained in both plans. Open cases from other datasets could change the cost.
+**How does the queue index help MySQL?**
+The queue index starts with `dataset_id, open_marker` and continues in queue order. Look for a covering lookup on both filters and check whether MySQL skipped a separate sort. The [report](report.md#review-queue-query) distinguishes the original benchmark from the updated plan.
 
 **What does the database enforce on its own?**  
 Keys, triggers and procedures enforce integrity, including slot uniqueness and independent resolution. FastAPI authenticates the actor and checks access. For example, the API protects the final active manager when membership changes.

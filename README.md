@@ -125,7 +125,7 @@ flowchart TD
 
 ## Database design
 
-The [relational schema](docs/erd-and-relational-schema.md) defines the 14 tables, their keys, participation rules and 3NF analysis. The [MySQL DDL](database/schema.sql) creates the tables, checks, indexes, triggers, label validator, `sp_begin_version` procedure and `PublishedDecision` view.
+The [relational schema](docs/erd-and-relational-schema.md) and [ERD](docs/erd.svg) describe 14 tables, their keys, participation rules and 3NF analysis. The [MySQL DDL](database/schema.sql) also defines the `ImageWorkflow`, `PublishedDecision` and `DailyProjectApproval` views. Existing installations at `3a10cb1` need the [one-time upgrade](backend/README.md#upgrading-from-3a10cb1) before running setup.
 
 ```mermaid
 erDiagram

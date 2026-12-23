@@ -114,6 +114,79 @@ class DatabaseTests(unittest.TestCase):
             INSERT INTO LabelRevision (dataset_id,image_no,label_id,case_no) VALUES (%s,1,%s,1)
         """, (self.dataset, label_id))
 
+    def test_review_queue_index(self):
+        self.cursor.execute("""
+            SELECT COLUMN_NAME FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ReviewCase' AND INDEX_NAME='review_queue'
+            ORDER BY SEQ_IN_INDEX
+        """)
+        self.assertEqual([r[0] for r in self.cursor.fetchall()],
+                         ["dataset_id", "open_marker", "opened_at", "image_no", "case_no"])
+
+    def test_binary_credentials_and_account_audit(self):
+        from backend.db import audited_transaction
+
+        self.cursor.execute("INSERT INTO AppUser(email,password_hash) VALUES('locked@example.com','!')")
+        self.cursor.execute("SELECT password_hash,password_iv FROM AppUser "
+                            "WHERE email IN ('locked@example.com','manager@example.com') ORDER BY email")
+        self.assertEqual(self.cursor.fetchall(), [(b'!', None), (b'x', None)])
+        digest, iv = bytes(range(255)), bytes(range(16))
+        with audited_transaction(self.db, 1):
+            self.cursor.execute("INSERT INTO AppUser(email,password_hash,password_iv) VALUES(%s,%s,%s)",
+                                ("binary@example.com", digest, iv))
+            uid = self.cursor.lastrowid
+            self.cursor.execute("SELECT password_hash,password_iv FROM AppUser WHERE user_id=%s", (uid,))
+            self.assertEqual(self.cursor.fetchall(), [(digest, iv)])
+            self.cursor.execute("UPDATE AppUser SET password_hash='x',password_iv=NULL WHERE user_id=%s", (uid,))
+            self.cursor.execute("UPDATE AppUser SET is_active=1 WHERE user_id=%s", (uid,))
+            self.cursor.execute("UPDATE AppUser SET is_active=0 WHERE user_id=%s", (uid,))
+            self.cursor.execute("UPDATE AppUser SET is_active=1 WHERE user_id=%s", (uid,))
+        self.cursor.execute("SELECT actor_id,action,detail FROM AuditLog WHERE entity_type='AppUser' "
+                            "AND entity_key=%s ORDER BY log_id", (str(uid),))
+        self.assertEqual(self.cursor.fetchall(), [
+            (1, "USER_CREATED", "is_active=1"),
+            (1, "USER_DEACTIVATED", "is_active=0"),
+            (1, "USER_ACTIVATED", "is_active=1"),
+        ])
+        self.cursor.execute("SELECT @lf_actor")
+        self.assertEqual(self.cursor.fetchall(), [(None,)])
+        with self.assertRaises(RuntimeError), audited_transaction(self.db, 2):
+            raise RuntimeError("abort")
+        self.cursor.execute("SELECT @lf_actor")
+        self.assertEqual(self.cursor.fetchall(), [(None,)])
+
+    def test_daily_approvals_by_project_and_utc_day(self):
+        # Reuse image 1 in each dataset. Only one dataset has a hidden reference.
+        for project, label, reference in [(1, 1, False), (1, 1, False), (1, 1, True), (2, 2, False)]:
+            self.cursor.execute("INSERT INTO Dataset(project_id,name) VALUES(%s,'Daily')", (project,))
+            self.dataset = self.cursor.lastrowid
+            self.add_image()
+            if reference:
+                self.cursor.execute("INSERT INTO ReferenceItem VALUES(%s,1,%s)", (self.dataset, label))
+            for case_no, approved in enumerate(("2025-02-01 23:59:59", "2025-02-02 00:00:00",
+                                                "2025-02-02 01:00:00"), 1):
+                self.cursor.execute("""
+                    INSERT INTO ReviewCase(dataset_id,image_no,case_type,opened_at)
+                    VALUES(%s,1,%s,%s)
+                """, (self.dataset, "DISPUTE" if case_no == 1 else "CORRECTION", approved))
+                self.cursor.execute("""
+                    UPDATE ReviewCase SET reviewer_id=4,resolved_at=%s,decision_reason='Verified'
+                    WHERE dataset_id=%s AND image_no=1 AND case_no=%s
+                """, (approved, self.dataset, case_no))
+                self.cursor.execute("""
+                    INSERT INTO LabelRevision(dataset_id,image_no,label_id,case_no,approved_at)
+                    VALUES(%s,1,%s,%s,%s)
+                """, (self.dataset, label, case_no, approved))
+        self.cursor.execute("""
+            SELECT project_id,DATE_FORMAT(activity_date,'%Y-%m-%d'),initial_approvals,corrections
+            FROM DailyProjectApproval WHERE activity_date BETWEEN '2025-02-01' AND '2025-02-02'
+            ORDER BY project_id,activity_date
+        """)
+        self.assertEqual(self.cursor.fetchall(), [
+            (1, "2025-02-01", 2, 0), (1, "2025-02-02", 0, 4),
+            (2, "2025-02-01", 1, 0), (2, "2025-02-02", 0, 2),
+        ])
+
     def test_cross_project_reference(self):
         with self.assertRaisesRegex(self.driver.Error, "active label in the dataset project"):
             self.cursor.execute("INSERT INTO ReferenceItem VALUES (%s,1,2)", (self.dataset,))

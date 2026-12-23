@@ -4,6 +4,8 @@
 
 ## 1. Entity relationships
 
+Download the report diagram as [SVG](erd.svg) or [high-resolution PNG](erd.png). It shows all 14 tables and 23 foreign keys. Section 2 lists the attributes and composite keys.
+
 Read each end of a line beside its entity. `||` means exactly one, `o|` (or `|o` on the left) means zero or one, and `o{` means zero or many. A minimum of one indicates mandatory participation. A solid line means the child's primary key includes the full parent key. A dashed line denotes a non-identifying relationship.
 
 ```mermaid
@@ -44,6 +46,8 @@ The [executable DDL](../database/schema.sql) implements the physical schema. The
 | `id`, `seq`, `slot` | `BIGINT UNSIGNED`, `INT UNSIGNED`, `TINYINT UNSIGNED`, respectively |
 | `ts`, `rate`, `flag`, `digest` | UTC `DATETIME(6)`, `DECIMAL(5,4)`, `TINYINT UNSIGNED`, `BINARY(32)` for SHA-256 bytes |
 | `vN`, `text` | `VARCHAR(N)`, `TEXT`, using `utf8mb4` |
+| `varbinary255`, `binary16` | `VARBINARY(255)` for up to 255 bytes, `BINARY(16)` for exactly 16 bytes |
+| `marker` | Virtual generated `TINYINT`, either 1 or NULL |
 
 Every column is **NOT NULL** unless explicitly marked `NULL`. Global surrogate IDs are generated once. Image numbers are local to a dataset, case and revision numbers to an image, and version numbers to a dataset. Allocate local numbers under the owning row's lock. Once assigned, all identities and parent links are fixed. All FKs reference the full parent PK, with restrictive update and delete behavior. Archive or deactivate referenced catalog records.
 
@@ -59,7 +63,8 @@ erDiagram
     AppUser {
         id user_id PK
         v254 email UK
-        v255 password_hash
+        varbinary255 password_hash
+        binary16 password_iv "NULL when unused"
         flag is_admin
         flag is_active
     }
@@ -119,6 +124,7 @@ erDiagram
         ts cancelled_at "NULL"
         id cancelled_by FK "NULL"
         v512 cancel_reason "NULL"
+        marker live_marker "NULL if cancelled"
     }
     Annotation {
         id assignment_id PK, FK
@@ -139,6 +145,7 @@ erDiagram
         id reviewer_id FK "NULL until resolution"
         ts resolved_at "NULL"
         v512 decision_reason "NULL"
+        marker open_marker "NULL if resolved"
     }
     LabelRevision {
         id dataset_id PK, FK
@@ -183,6 +190,16 @@ erDiagram
         ts occurred_at
     }
 ```
+
+### Credential storage
+
+`AppUser.password_hash` is required. The API stores the encoded Argon2 hash as bytes. Argon2 manages its own salt. The optional `password_iv` is reserved for a credential format that uses a 16-byte initialization vector. It stays NULL for current Argon2 credentials, disabled login placeholders (`!`) and test fixtures (`x`). The separate `is_active` flag controls account access.
+
+### Queue index and derived relations
+
+The non-unique index `ReviewCase.review_queue(dataset_id, open_marker, opened_at, image_no, case_no)` groups open cases within each dataset in the order requested by the [queue query](../database/review_queue_plan.sql). The separate unique constraint on `(dataset_id, image_no, open_marker)` enforces one open case per image.
+
+`DailyProjectApproval(project_id, activity_date, initial_approvals, corrections)` groups `LabelRevision` rows by the owning dataset's project and the UTC date of `approved_at`. It excludes any matching `ReferenceItem` on **both** dataset and image number. Each revision 1 contributes one initial approval, including automatic and reviewed decisions. Each revision above 1 contributes one correction, even if the chosen label stays the same. A day with no eligible revisions has no row. Reopening alone contributes nothing.
 
 ### Local number allocation
 
@@ -264,7 +281,9 @@ The API supplies the authenticated actor through a trusted connection. Each work
 
 The label validator locks the dataset and active label and checks their project IDs on every annotation, revision and reference insert. The dataset and label guards prevent moving these records across projects. Reference rows are immutable once registered.
 
-Assignment triggers allow only the one-time transition from pending to cancelled, verify the assignment has no annotation under the image lock, and reject deletes. Log assignment, cancellation, reassignment, review and approval events with their actor and image key in the same transaction. A reassignment event identifies both assignment IDs. Derive image workflow status in a view from occupied slots, annotations, open cases and revisions. Record workflow transitions in the audit log from the routines that cause them. Membership triggers log grants, role changes and revocations. AuditLog triggers reject updates and deletes.
+Assignment triggers allow only the one-time transition from pending to cancelled, verify the assignment has no annotation under the image lock, and reject deletes. Log assignment, cancellation, reassignment, review and approval events with their actor and image key in the same transaction. A reassignment event identifies both assignment IDs. Derive image workflow status in a view from occupied slots, annotations, open cases and revisions. Record workflow transitions in the audit log from the routines that cause them.
+
+For catalog changes the API sets `@lf_actor` to the authenticated user ID on the writing connection and clears it even on rollback. System setup can leave the actor NULL. Membership triggers record grants, updates and revocations with the project and target user as the entity key. AppUser triggers record `USER_CREATED` after insert and `USER_ACTIVATED` or `USER_DEACTIVATED` only when `is_active` changes. The key is the affected user ID and detail contains only the resulting active flag. Neither credential field enters the log. AuditLog triggers reject updates and deletes.
 
 ## 4. Corrections and publication across tables
 
@@ -291,7 +310,7 @@ The unit of analysis is a base relation. Each field represents one value in its 
 
 | Relation | Candidate keys and dependencies |
 | --- | --- |
-| AppUser | Either `user_id` or unique non-null `email` identifies the account and determines its remaining fields. |
+| AppUser | Each candidate key, `user_id` or unique non-null `email`, determines `password_hash`, optional `password_iv`, `is_admin` and `is_active`. Neither credential field identifies an account or determines the other. |
 | Project | `project_id` determines name, rate and status. |
 | ProjectMember | `(project_id,user_id)` determines the project role. A user can have different roles in different projects. |
 | Dataset | `dataset_id` determines owning project, name, status and both dataset counters. Project properties stay in Project. |
@@ -307,6 +326,8 @@ The unit of analysis is a base relation. Each field represents one value in its 
 | AuditLog | `log_id` determines actor, action, historical target, detail and time for one event. |
 
 All non-key facts depend on a whole candidate key (2NF). Under these business dependencies, every nontrivial determinant of a non-prime attribute is a superkey (3NF). Project names and roles, current label text, image digests and current approval are each obtained from their owning relation or view. The generated live/open markers are physical indexing expressions and are excluded from the logical relations analyzed here.
+
+In the daily view, `(project_id, activity_date)` determines both counts. Computing them from the approval history avoids storing duplicate totals or copying `project_id` from Dataset into LabelRevision. The view and the queue index introduce no new base-table dependencies.
 
 ## 6. Acceptance cases for implementation
 

@@ -34,6 +34,8 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB) -> Toke
     users = rows(db, "SELECT user_id, password_hash, is_active FROM AppUser WHERE email=%s",
                  (form.username.strip(),))
     hashed = users[0]["password_hash"] if users else dummy_hash
+    if isinstance(hashed, bytearray):
+        hashed = bytes(hashed)
     try:
         valid = passwords.verify(form.password, hashed)
     except (UnknownHashError, ValueError):
