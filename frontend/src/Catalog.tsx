@@ -354,12 +354,14 @@ export function Accounts({
       { user_id: "ID", email: "Email", is_active: "Active" },
       "Search email",
     ),
-    projects = useGet<Project[]>("/admin/projects");
-  const id =
-    projects.data?.find((p) => p.project_id === selected)?.project_id ??
-    projects.data?.[0]?.project_id;
+    projects = useList<Project>(
+      "/admin/projects",
+      { project_id: "ID", name: "Name", status: "Status" },
+      "Search projects",
+    );
+  const id = projects.data?.find((p) => p.project_id === selected)?.project_id;
   const { busy, error, run } = useAction();
-  if (!projects.data) return <Pending error={projects.error} />;
+
   return (
     <section>
       <h2>Accounts</h2>
@@ -398,17 +400,31 @@ export function Accounts({
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      <select
-        aria-label="Project membership"
-        value={id}
-        onChange={(e) => pick(+e.target.value)}
-      >
-        {projects.data.map((p) => (
-          <option key={p.project_id} value={p.project_id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      <div role="group" aria-label="Project filters">
+        <h3>Project membership</h3>
+        {projects.tools}
+        {!projects.data ? (
+          <Pending error={projects.error} />
+        ) : projects.data.length === 0 ? (
+          <p role="status">
+            No matching projects. Reset filters or try another name.
+          </p>
+        ) : (
+          <select
+            aria-label="Project membership"
+            value={id ?? ""}
+            onChange={(e) => pick(+e.target.value)}
+          >
+            <option value="">Choose a project to manage roles</option>
+            {projects.data.map((p) => (
+              <option key={p.project_id} value={p.project_id}>
+                #{p.project_id} · {p.name} · {human(p.status)}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <h3>User accounts</h3>
       {users.tools}
       {!users.data ? (
         <Pending error={users.error} />

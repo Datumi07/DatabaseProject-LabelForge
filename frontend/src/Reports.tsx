@@ -359,7 +359,7 @@ function Trends({ project }: { project: number }) {
         <Brush
           dataKey="period"
           height={24}
-          startIndex={data.length - 24}
+          startIndex={Math.max(0, data.length - 36)}
           stroke="#496784"
         />
       )}
