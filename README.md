@@ -213,6 +213,8 @@ The [release tests](tests/test_releases.py) use synthetic records and image chec
 | `export_version()` | Reproducing an earlier release after a correction and detecting a checksum mismatch |
 | `compare_versions()` | Added, removed and changed images, including decision sources and label renames |
 
+See the [test plan and runner](docs/test-plan.md) for the scope of each check. Run `python scripts/run_all_tests.py` for offline checks. After setting the test variables below and installing frontend dependencies, use `python scripts/run_all_tests.py --full` to include MySQL, HTTP and the production build.
+
 ### Full suite
 
 Install step 1 dependencies first. Use a disposable local MySQL instance. The [API tests](tests/test_api.py) create temporary users and grants, and both suites create temporary schemas. See [test privileges](backend/README.md). Keep these variables in a separate PowerShell window.

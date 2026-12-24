@@ -1,0 +1,41 @@
+# LabelForge verification plan
+
+Run from the repository root with Python 3.10+, the [development dependencies](../README.md#run-labelforge-locally) and Node 24. Use a disposable MySQL server. Integration tests create schemas and service accounts. Never supply production credentials.
+
+| Command | Coverage |
+| --- | --- |
+| `python scripts/run_all_tests.py` | Offline validation, CSV and frontend tests. Ignores inherited MySQL and live-demo switches. |
+| `python scripts/run_all_tests.py --full` | Adds database and HTTP integration tests and a production build. Set the [test credentials](../README.md#full-suite) first and install frontend dependencies with pnpm. |
+| `python scripts/run_all_tests.py --full --live .local/demo-accounts.md` | Also runs the read-only [web smoke test](../frontend/README.md) against a freshly seeded, running API and Vite. Use LF_DEMO_PORT if needed. |
+
+The runner continues after a failed stage and returns nonzero for any failure. Do not count skipped cases as passes. The live test does not drive a browser. Repeat it separately for Ordinary and Reviewed. Keep account files out of Git.
+
+## Automated checks
+
+A and D refer to functions in [test_api.py](../tests/test_api.py) and [test_releases.py](../tests/test_releases.py). Prefix each name below with `test_`.
+
+| ID | Test | Expected result |
+| --- | --- | --- |
+| A01 | account_revocation_and_catalog_scope | Revocation removes access. Catalog changes respect project membership. |
+| A02 | sole_manager_protection | The final active manager cannot be removed or disabled. |
+| A03 | login_is_rate_limited | Five 401 responses followed by two 429 responses. |
+| A04 | reviewer_cannot_reopen_own_annotation | HTTP 403 for reopening one's own work. |
+| A05 | archived_publish_is_a_conflict | Archived publication returns HTTP 409. |
+| A06 | trends_and_audit_actor | Trend counts and audit attribution match the fixture. |
+| D01 | simultaneous_submissions | Two matching votes produce one revision. |
+| D02 | submit_cancel_race | Exactly one action succeeds. State matches the winner. |
+| D03 | competing_review_decisions | Two sessions of one reviewer choose different labels. Only the winning label and reason persist. |
+| D04 | concurrent_publication | Concurrent releases receive distinct version numbers. |
+| D05 | atomic_publication | A failed publication rolls back. |
+| D06 | publish_compare_and_reexport | Earlier CSV bytes remain stable after changes. |
+
+For D03 repeat with a fresh schema to observe different lock orderings. A deadlock or unexpected database error must fail the test. This case was added after the [recorded integrated run](final-checks.md) and is outside its 34-test total.
+
+## Manual evidence for the demo
+
+1. Compare the effective [grants](grants-integrated.txt) on the intended schema. Confirm the workflow account can call the six workflow procedures and the reporting role has no AppUser or ReferenceItem grant. Check other schemas separately.
+2. Follow the [bundle checks](../data/README.md) on separate fresh databases. Compare V1 and V2 with [demo_checks.sql](../database/demo_checks.sql). Expect 359 rows each on Ordinary or 323 each on Reviewed, zero hidden items, and an unchanged V1 digest.
+3. Use the Reviewed history seed 3030. Compare each of the six API arrays with its expected JSON. Check 1,800 first approvals per project and 150 and 141 corrections. Never add daily, monthly and annual totals together.
+4. Reproduce the [benchmark](../benchmark/README.md) separately. Check ordered digests before comparing times. See [both runs](../benchmark/final/README.md) for the change in the joined query ranking.
+
+Record the commit, MySQL version, fixture, commands, pass/fail/skip counts and observed deviations for each new run.
