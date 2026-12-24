@@ -404,6 +404,23 @@ class DatabaseTests(unittest.TestCase):
         self.cursor.execute("SELECT revision_no FROM LabelRevision WHERE dataset_id=%s", (self.dataset,))
         self.assertEqual(self.cursor.fetchall(), [(1,)])
 
+    def test_competing_review_decisions(self):
+        a, b = self.pair_ids()
+        self.workflow("submit_annotation", 2, a, 1)
+        self.workflow("submit_annotation", 3, b, 3)
+        # Two browser sessions submit different choices for the same open case.
+        results = self.race(("resolve_review", 4, 1, 1, "first choice"),
+                            ("resolve_review", 4, 1, 3, "second choice"))
+        self.assertEqual(sum(results), 1)
+        self.assertEqual(self.status(), "APPROVED")
+        self.cursor.execute("""
+            SELECT r.revision_no, r.label_id, c.decision_reason
+            FROM LabelRevision r JOIN ReviewCase c USING (dataset_id, image_no, case_no)
+            WHERE r.dataset_id=%s AND r.image_no=1 AND c.case_no=1
+        """, (self.dataset,))
+        expected = (1, 1, "first choice") if results[0] else (1, 3, "second choice")
+        self.assertEqual(self.cursor.fetchall(), [expected])
+
     def test_submit_cancel_race(self):
         a, _ = self.pair_ids()
         result = self.race(("submit_annotation", 2, a, 1), ("cancel_assignment", 1, a, "away"))
