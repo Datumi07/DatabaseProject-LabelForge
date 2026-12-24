@@ -1,11 +1,25 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 
 Id = Annotated[int, Field(gt=0, le=2**64 - 1)]
 Number = Annotated[int, Field(gt=0, le=2**32 - 1)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+def reject_control_prefix(value):
+    if isinstance(value, str) and value.startswith(("\t", "\r")):
+        raise ValueError("Label name cannot start with a tab or carriage return")
+    return value
+
+
+# Input only: leading = + - @, tab or CR can trigger formulas when a CSV export is opened in a spreadsheet.
+LabelName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=128, pattern=r"^[^=+\-@]"),
+    BeforeValidator(reject_control_prefix),
+]
+Query_ = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
+Order = Literal["asc", "desc"]
 Role = Literal["MANAGER", "ANNOTATOR", "REVIEWER"]
 Status = Literal["ACTIVE", "ARCHIVED"]
 WorkflowStatus = Literal["ASSIGNED", "UNASSIGNED", "IN_PROGRESS", "VACANT", "APPROVED", "IN_REVIEW"]
@@ -57,6 +71,15 @@ class ProjectInput(DatasetInput):
     audit_rate: float = Field(ge=0, le=1, multiple_of=0.0001)
 
 
+class DatasetUpdate(Body):
+    name: Name
+    status: Status
+
+
+class ProjectUpdate(DatasetUpdate):
+    audit_rate: float = Field(ge=0, le=1, multiple_of=0.0001)
+
+
 class Project(ProjectInput):
     project_id: Id
 
@@ -71,11 +94,19 @@ class Dataset(DatasetInput):
 
 
 class LabelInput(Body):
-    label_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+    label_name: LabelName
     is_active: bool = True
 
 
-class Label(LabelInput):
+class LabelUpdate(Body):
+    label_name: LabelName
+    is_active: bool
+
+
+class Label(BaseModel):
+    # Deliberately not a subclass of LabelInput: stored names must always be readable.
+    label_name: str
+    is_active: bool
     label_id: Id
     project_id: Id
 

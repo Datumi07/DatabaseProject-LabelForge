@@ -92,6 +92,7 @@ LF_WORKFLOW_PASSWORD=
 LF_PUBLISHER_USER=lf_publisher
 LF_PUBLISHER_PASSWORD=
 LF_JWT_SECRET=
+LF_ENC_KEY=
 LF_IMAGE_ROOT=data/build
 LF_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
 ```
@@ -106,9 +107,9 @@ Provision three MySQL users for the server. Keep database administration credent
 
 ### Upgrading from 3a10cb1
 
-For a new database use `schema.sql` as usual. For an existing installation, back up the database and pause writes. As the schema owner, select the target database and run [upgrade_3a10cb1.sql](../database/upgrade_3a10cb1.sql) once in a dedicated session with stop-on-error enabled. MySQL commits DDL implicitly. The script preserves existing hashes and leaves IVs NULL. Rerun `python -m backend.setup_dev` with the original host, port, database and service account configuration to refresh grants. Setup skips DDL on populated databases.
+For a new database use `schema.sql` as usual. For an existing installation, back up the database and pause writes. As the schema owner, select the target database and run [upgrade_3a10cb1.sql](../database/upgrade_3a10cb1.sql) once in a dedicated session with stop-on-error enabled. MySQL commits DDL implicitly. The script preserves existing hashes and leaves IVs NULL. Rerun `python -m backend.setup_dev` with the original host, port, database and service account configuration to refresh grants, create `LF_ENC_KEY` if missing and encrypt the existing hashes. Nobody can sign in between the two steps. Setup skips DDL on populated databases.
 
-- Login accepts the Argon2 hash as bytes. The current format leaves `password_iv` NULL, including for `!` and `x` fixtures. No encryption key or API payload change is required.
+- Passwords are stored encrypted with `LF_ENC_KEY` and a per-row `password_iv`. Accounts with a NULL IV, including `!` and `x` fixtures, cannot sign in. API payloads are unchanged.
 - Wrap AppUser and ProjectMember writes in `audited_transaction(db, actor.user_id)`. It passes the authenticated user to triggers through `@lf_actor` and clears it on exit. Account events expose only the target ID and active flag. Bootstrap actions can have a NULL actor.
 - Query `DailyProjectApproval` with an authorized project ID for UTC daily initial approvals and corrections. The view excludes reference images. The existing analytics endpoint still reports current workflow totals, including reference tasks, separately from reference accuracy.
 
@@ -120,7 +121,15 @@ For an empty installation, generate the first administrator's Argon2 hash locall
 .venv\Scripts\python.exe -c "from getpass import getpass; from pwdlib import PasswordHash; print(PasswordHash.recommended().hash(getpass()))"
 ```
 
-Use your setup account once to insert an AppUser with your email, the generated password_hash and is_admin=1. The API can then create ordinary users and grant roles. The separate data simulation uses disabled password hashes (`!`). Those fixtures require deliberate credential provisioning to log in.
+Set `LF_ENC_KEY` to 64 hex characters (`python -c "import secrets; print(secrets.token_hex(32))"`). Passwords are Argon2id hashes wrapped in MySQL `AES_ENCRYPT` (AES-256-CBC, random IV per row). Keep this key: without it nobody can sign in, and it cannot be recovered. Use your setup account once to insert the first administrator, replacing the three placeholders:
+
+```sql
+SET block_encryption_mode = 'aes-256-cbc';
+SET @iv = RANDOM_BYTES(16);
+INSERT INTO AppUser(email, password_hash, password_iv, is_admin)
+VALUES ('you@example.com', AES_ENCRYPT('<argon2 hash>', UNHEX('<LF_ENC_KEY>'), @iv), @iv, 1);
+```
+ The API can then create ordinary users and grant roles. The separate data simulation uses disabled password hashes (`!`). Those fixtures require deliberate credential provisioning to log in.
 
 ```powershell
 .venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
@@ -141,6 +150,23 @@ Use `http://127.0.0.1:8000/api` as the development base URL. The default origin 
 7. Managers POST `/datasets/{dataset_id}/versions` to publish and GET the same path to list. Append `/compare?before=1&after=2` to compare, or `/1/csv` to download version 1 as bytes. Use GET `/projects/{project_id}/analytics` with optional ISO UTC start and end for activity metrics. Backlog and approved counts show current state.
 
 Keep the full image key in the frontend cache. A case or revision additionally requires its local number. Each version number is scoped to a dataset. For example, image 1 in dataset 2 is a different resource from image 1 in dataset 1.
+
+### Search, sort and limits
+
+List routes take optional `q`, `sort` and `order=asc|desc`. Search is parameterized; sort names come from a fixed list per route and anything else returns 422.
+
+| Route | `q` matches | `sort` |
+| --- | --- | --- |
+| `/projects`, `/admin/projects` | name | `project_id`, `name`, `status` |
+| `/projects/{id}/datasets` | name | `dataset_id`, `name`, `status` |
+| `/projects/{id}/labels` | label_name | `label_id`, `label_name`, `is_active` |
+| `/users` | email | `user_id`, `email`, `is_active` |
+| `/datasets/{id}/images` | image number | `image_no`, `workflow_status` |
+| `/datasets/{id}/reviews` | image number, case type, reason | `opened_at`, `image_no`, `case_type` |
+
+PUT on a project or dataset requires `status`; PUT on a label requires `is_active`. New label names cannot start with `=`, `+`, `-`, `@`, tab or carriage return. Publishing an archived dataset returns 409. After 5 failed sign-ins for one email and client address within 15 minutes, the API returns 429 with `Retry-After`. The counter is held in memory, so run a single API worker. Behind the Vite proxy all clients share one address, so anyone who knows an email can lock it for that window.
+
+Managers GET `/projects/{project_id}/analytics/trends?granularity=day|month|year` for `period`, `initial_approvals`, `corrections`, `cumulative_approvals` and `previous_approvals`. Reference images are excluded.
 
 Handle 401 by signing in again, 403 by checking membership, 404 for missing records and 409 by reloading state. Validation errors use 422. Never send an actor ID. The server reads it from the token.
 

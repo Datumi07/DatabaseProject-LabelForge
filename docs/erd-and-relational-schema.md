@@ -193,7 +193,7 @@ erDiagram
 
 ### Credential storage
 
-`AppUser.password_hash` is required. The API stores the encoded Argon2 hash as bytes. Argon2 manages its own salt. The optional `password_iv` is reserved for a credential format that uses a 16-byte initialization vector. It stays NULL for current Argon2 credentials, disabled login placeholders (`!`) and test fixtures (`x`). The separate `is_active` flag controls account access.
+`AppUser.password_hash` is required. The API stores the Argon2id hash encrypted with MySQL `AES_ENCRYPT` (AES-256-CBC). Argon2 manages its own salt. `password_iv` holds the random 16-byte initialization vector of that row, and the key stays in `.env`, outside the database. The IV is NULL for disabled login placeholders (`!`) and test fixtures (`x`), which cannot sign in. The separate `is_active` flag controls account access.
 
 ### Queue index and derived relations
 
