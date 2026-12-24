@@ -1,5 +1,7 @@
 # Integration checks
 
+See the [integrated checks from 24 December](final-checks.md) for the merged API, reviewed photo fixture and browser tests.
+
 These observations use the application and MySQL DDL at 3a10cb1, before the next schema and API changes. Repeat on the merged revision with new databases. The setup command skips DDL on existing tables.
 
 | Check | How to repeat | Observed on MySQL 8.4.13 |
