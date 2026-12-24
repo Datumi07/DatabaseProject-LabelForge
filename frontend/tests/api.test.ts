@@ -374,6 +374,15 @@ test("duplicate labels are case insensitive and scoped to another ID", async (t)
     (e) => !message(e).includes("already exists"),
   );
 });
+test("reject unsafe label prefixes before trimming or sending to the API", async (t) => {
+  const send = t.mock.method(globalThis, "fetch");
+  for (const name of ["\tStop", "\rStop", " =A1", "+1", "-2", "@name"])
+    for (const id of [0, 23])
+      await assert.rejects(saveLabel(3, id, name, true), (e) =>
+        message(e).includes("cannot start"),
+      );
+  assert.equal(send.mock.callCount(), 0);
+});
 test("permission and validation errors explain the cause without echoing input", async (t) => {
   t.mock.method(globalThis, "fetch", async (path: string) =>
     path.endsWith("users")

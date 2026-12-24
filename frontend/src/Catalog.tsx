@@ -162,12 +162,13 @@ export function Catalog({
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget),
-                name = String(f.get("name")).trim(),
+                rawName = String(f.get("name")),
+                name = rawName.trim(),
                 active = f.has("active");
               run(async () => {
                 if (!name)
                   throw new HttpError("422", "Enter a " + noun + " name.");
-                if (isLabel) await saveLabel(pid, editing.id, name, active);
+                if (isLabel) await saveLabel(pid, editing.id, rawName, active);
                 else
                   await request(
                     path(editing.id),
