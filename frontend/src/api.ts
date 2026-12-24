@@ -163,6 +163,12 @@ export async function saveLabel(
   name: string,
   active: boolean,
 ) {
+  if (/^[\t\r]/.test(name) || /^[=+@-]/.test(name.trimStart()))
+    throw new HttpError(
+      "422",
+      "Label names cannot start with a tab, carriage return, =, +, - or @.",
+    );
+  name = name.trim();
   const base = "/projects/" + project + "/labels";
   try {
     await request(
