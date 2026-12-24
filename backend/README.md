@@ -164,7 +164,7 @@ List routes take optional `q`, `sort` and `order=asc|desc`. Search is parameteri
 | `/datasets/{id}/images` | image number | `image_no`, `workflow_status` |
 | `/datasets/{id}/reviews` | image number, case type, reason | `opened_at`, `image_no`, `case_type` |
 
-PUT on a project or dataset requires `status`; PUT on a label requires `is_active`. New label names cannot start with `=`, `+`, `-` or `@`. Publishing an archived dataset returns 409. After 5 failed sign-ins for one email and client address within 15 minutes, the API returns 429 with `Retry-After`. The counter is held in memory, so run a single API worker. Behind the Vite proxy all clients share one address, so anyone who knows an email can lock it for that window.
+PUT on a project or dataset requires `status`; PUT on a label requires `is_active`. New label names cannot start with `=`, `+`, `-`, `@`, tab or carriage return. Publishing an archived dataset returns 409. After 5 failed sign-ins for one email and client address within 15 minutes, the API returns 429 with `Retry-After`. The counter is held in memory, so run a single API worker. Behind the Vite proxy all clients share one address, so anyone who knows an email can lock it for that window.
 
 Managers GET `/projects/{project_id}/analytics/trends?granularity=day|month|year` for `period`, `initial_approvals`, `corrections`, `cumulative_approvals` and `previous_approvals`. Reference images are excluded.
 

@@ -9,6 +9,27 @@ from unittest.mock import patch
 from uuid import uuid4
 
 
+class LabelNameValidationTests(unittest.TestCase):
+    def test_rejects_leading_tab_before_trim(self):
+        from pydantic import ValidationError
+        from backend.schemas import LabelInput, LabelUpdate
+
+        with self.assertRaises(ValidationError):
+            LabelInput(label_name="\tNo parking")
+        with self.assertRaises(ValidationError):
+            LabelUpdate(label_name="\tNo parking", is_active=True)
+        self.assertEqual(LabelInput(label_name="  No parking  ").label_name, "No parking")
+
+    def test_rejects_leading_cr_before_trim(self):
+        from pydantic import ValidationError
+        from backend.schemas import LabelInput, LabelUpdate
+
+        with self.assertRaises(ValidationError):
+            LabelInput(label_name="\rNo parking")
+        with self.assertRaises(ValidationError):
+            LabelUpdate(label_name="\rNo parking", is_active=True)
+
+
 @unittest.skipUnless(os.getenv("LF_TEST_HOST"), "Set LF_TEST_HOST to run API integration tests")
 class ApiTests(unittest.TestCase):
     @classmethod
@@ -337,8 +358,10 @@ class ApiTests(unittest.TestCase):
         self.api("manager", "PUT", one, 422, json={"label_name": "A"})
         self.api("manager", "PUT", self.project, 422, json={"name": "Signs", "audit_rate": 0})
         self.api("manager", "PUT", self.dataset, 422, json={"name": "Images"})
-        for name in ("=1+1", "+x", "-x", "@x", "\t=x"):
+        for name in ("=1+1", "+x", "-x", "@x", "\t=x", "\tNo parking", "\rNo parking"):
             self.api("manager", "POST", labels, 422, json={"label_name": name})
+        for name in ("\tNo parking", "\rNo parking"):
+            self.api("manager", "PUT", one, 422, json={"label_name": name, "is_active": True})
         self.api("manager", "POST", labels, 201, json={"label_name": "No-parking"})
 
     def test_archived_publish_is_a_conflict(self):
