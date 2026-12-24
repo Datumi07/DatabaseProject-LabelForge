@@ -362,7 +362,7 @@ function Manage({
                   replacement = Number(f.get("replacement"));
                 if (!reason) {
                   const input = e.currentTarget.querySelector<HTMLInputElement>(
-                    'input[name="reason" onInput={e=>e.currentTarget.setCustomValidity("")}]',
+                    'input[name="reason"]',
                   )!;
                   input.setCustomValidity(
                     "Enter a reason for changing this assignment.",

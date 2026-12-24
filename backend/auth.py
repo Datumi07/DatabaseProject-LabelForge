@@ -1,20 +1,43 @@
 import os
+import time
+from threading import Lock
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from pwdlib.exceptions import UnknownHashError
 
-from .db import DB, rows
+from .crypto import OPENED, USE_CBC, encryption_key
+from .db import DB, execute, rows
 from .schemas import Token, User
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 oauth = OAuth2PasswordBearer(tokenUrl="/api/auth/token")
 passwords = PasswordHash.recommended()
 dummy_hash = passwords.hash(os.urandom(32))
+
+
+MAX_ATTEMPTS, WINDOW_SECONDS = 5, 15 * 60
+# Per process only. Run one API worker, or move this to shared storage.
+attempts: dict[tuple[str, str], list[float]] = {}
+attempts_lock = Lock()
+
+
+def reserve_attempt(key):
+    """Count the attempt before checking the password so parallel guesses cannot slip through."""
+    now = time.monotonic()
+    with attempts_lock:
+        for other in [k for k, v in attempts.items() if now - v[-1] >= WINDOW_SECONDS]:
+            del attempts[other]
+        recent = [t for t in attempts.get(key, []) if now - t < WINDOW_SECONDS]
+        if len(recent) >= MAX_ATTEMPTS:
+            wait = int(WINDOW_SECONDS - (now - recent[0])) + 1
+            raise HTTPException(429, "Too many sign-in attempts. Try again later.",
+                                headers={"Retry-After": str(wait)})
+        attempts[key] = recent + [now]
 
 
 def unauthorized():
@@ -29,19 +52,24 @@ def signing_key():
 
 
 @router.post("/token")
-def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB) -> Token:
+def login(request: Request, form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB) -> Token:
     """Use your email as username. Tokens expire after one hour."""
-    users = rows(db, "SELECT user_id, password_hash, is_active FROM AppUser WHERE email=%s",
-                 (form.username.strip(),))
-    hashed = users[0]["password_hash"] if users else dummy_hash
-    if isinstance(hashed, bytearray):
-        hashed = bytes(hashed)
+    key = (request.client.host if request.client else "", form.username.strip().casefold())
+    reserve_attempt(key)
+    execute(db, USE_CBC)
+    users = rows(db, f"SELECT user_id, {OPENED} AS password_hash, is_active FROM AppUser WHERE email=%s",
+                 (encryption_key(), form.username.strip()))
+    hashed = (users[0]["password_hash"] if users else None) or dummy_hash
     try:
+        if isinstance(hashed, (bytes, bytearray)):
+            hashed = hashed.decode()
         valid = passwords.verify(form.password, hashed)
     except (UnknownHashError, ValueError):
         valid = False
     if not valid or not users or not users[0]["is_active"]:
         raise unauthorized()
+    with attempts_lock:
+        attempts.pop(key, None)
     now = datetime.now(timezone.utc)
     claims = {"sub": str(users[0]["user_id"]), "iat": now, "exp": now + timedelta(hours=1)}
     return Token(access_token=jwt.encode(claims, signing_key(), algorithm="HS256"))

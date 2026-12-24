@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
@@ -35,10 +36,16 @@ def versions(dataset_id: Id, db: DB, actor: Actor) -> list[Version]:
 
 
 @router.post(VERSIONS, status_code=201)
-def publish(dataset_id: Id, actor: Actor) -> VersionKey:
+def publish(dataset_id: Id, db: DB, actor: Actor) -> VersionKey:
     """Seal a snapshot of eligible decisions. A release may contain zero images."""
-    with publisher() as db:
-        version_no = releases.publish_version(db, dataset_id, actor.user_id)
+    # Name the archive case for a manager; everyone else still gets the procedure's 403.
+    if rows(db, """SELECT 1 FROM Dataset d JOIN Project p USING(project_id)
+                   JOIN ProjectMember m USING(project_id)
+                   WHERE d.dataset_id=%s AND m.user_id=%s AND m.project_role='MANAGER'
+                     AND (d.status='ARCHIVED' OR p.status='ARCHIVED')""", (dataset_id, actor.user_id)):
+        raise HTTPException(409, "Dataset or project is archived")
+    with publisher() as connection:
+        version_no = releases.publish_version(connection, dataset_id, actor.user_id)
     return VersionKey(dataset_id=dataset_id, version_no=version_no)
 
 
@@ -84,6 +91,35 @@ class Analytics(BaseModel):
     audit_corrections: int
     confused_pairs: list[Confusion]
     reference_results: list[ReferenceResult]
+
+
+class TrendPoint(BaseModel):
+    period: str
+    initial_approvals: int
+    corrections: int
+    cumulative_approvals: int
+    previous_approvals: int | None
+
+
+PERIODS = {"day": "%Y-%m-%d", "month": "%Y-%m", "year": "%Y"}
+
+
+@router.get("/projects/{project_id}/analytics/trends")
+def trends(project_id: Id, db: DB, actor: Actor,
+           granularity: Literal["day", "month", "year"] = "day") -> list[TrendPoint]:
+    """UTC periods that had activity. previous_approvals is the preceding period with data."""
+    access(db, actor, project_id=project_id, roles=("MANAGER",))
+    return rows(db, """
+        WITH periods AS (
+            SELECT DATE_FORMAT(activity_date, %s) AS period,
+                   SUM(initial_approvals) AS initial_approvals, SUM(corrections) AS corrections
+            FROM DailyProjectApproval WHERE project_id=%s
+            GROUP BY period
+        )
+        SELECT period, initial_approvals, corrections,
+               SUM(initial_approvals) OVER (ORDER BY period) AS cumulative_approvals,
+               LAG(initial_approvals) OVER (ORDER BY period) AS previous_approvals
+        FROM periods ORDER BY period""", (PERIODS[granularity], project_id))
 
 
 def utc(value):

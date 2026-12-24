@@ -1,16 +1,17 @@
 import os
 from hashlib import sha256
 from io import BytesIO
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Response, UploadFile
 from PIL import Image
 
 from .auth import Actor, access
-from .db import DB, ROOT, execute, one, rows, transaction, workflow
+from .db import DB, ROOT, contains, execute, image_number, one, ordering, rows, transaction, workflow
 from .schemas import (
-    Annotation, Assignment, Decision, Id, ImageKey, ImageState, Number, Pair, Reason,
-    Reference, ReferenceRecord, Replacement, Review, Task, WorkflowStatus,
+    Annotation, Assignment, Decision, Id, ImageKey, ImageState, Number, Order, Pair, Query_,
+    Reason, Reference, ReferenceRecord, Replacement, Review, Task, WorkflowStatus,
 )
 
 router = APIRouter(prefix="/datasets/{dataset_id}", tags=["Images and workflow"])
@@ -52,9 +53,11 @@ def upload_image(dataset_id: Id, file: UploadFile, db: DB, actor: Actor) -> Imag
 
 @router.get("/images")
 def images(dataset_id: Id, db: DB, actor: Actor, status: WorkflowStatus | None = None,
-           annotator_id: Id | None = None) -> list[ImageState]:
+           annotator_id: Id | None = None, q: Query_ | None = None,
+           sort: Literal["image_no", "workflow_status"] = "image_no",
+           order: Order = "asc") -> list[ImageState]:
     access(db, actor, dataset_id=dataset_id, roles=("MANAGER", "REVIEWER"))
-    return rows(db, """SELECT i.dataset_id,i.image_no,w.workflow_status,
+    sql = """SELECT i.dataset_id,i.image_no,w.workflow_status,
                               NULLIF(i.last_revision_no,0) AS revision_no,
                               r.label_id AS approved_label_id
                        FROM ImageWorkflow w JOIN Image i USING(dataset_id,image_no)
@@ -62,8 +65,13 @@ def images(dataset_id: Id, db: DB, actor: Actor, status: WorkflowStatus | None =
                             AND r.image_no=i.image_no AND r.revision_no=i.last_revision_no
                        WHERE i.dataset_id=%s AND (%s IS NULL OR w.workflow_status=%s)
                        AND (%s IS NULL OR EXISTS (SELECT 1 FROM Assignment a WHERE a.dataset_id=i.dataset_id
-                            AND a.image_no=i.image_no AND a.live_marker=1 AND a.annotator_id=%s))
-                       ORDER BY i.image_no""", (dataset_id, status, status, annotator_id, annotator_id))
+                            AND a.image_no=i.image_no AND a.live_marker=1 AND a.annotator_id=%s))"""
+    args = [dataset_id, status, status, annotator_id, annotator_id]
+    if q:
+        sql += " AND CAST(i.image_no AS CHAR) LIKE %s"
+        args.append(image_number(q))
+    columns = {"image_no": "i.image_no", "workflow_status": "w.workflow_status"}
+    return rows(db, sql + ordering(columns, sort, order, "i.image_no"), tuple(args))
 
 
 @router.get(IMAGE + "/content", response_class=Response,
@@ -150,9 +158,11 @@ def submit_annotation(dataset_id: Id, image_no: Number, body: Annotation, actor:
 
 @router.get("/reviews")
 def reviews(dataset_id: Id, db: DB, actor: Actor, open_only: bool = True,
-            image_no: Number | None = None) -> list[Review]:
+            image_no: Number | None = None, q: Query_ | None = None,
+            sort: Literal["opened_at", "image_no", "case_type"] = "opened_at",
+            order: Order = "asc") -> list[Review]:
     membership = access(db, actor, dataset_id=dataset_id, roles=("REVIEWER", "MANAGER"))
-    return rows(db, """
+    sql = """
         SELECT c.dataset_id,c.image_no,c.case_no,c.case_type,c.opened_at,c.resolved_at,
                c.reviewer_id,c.decision_reason,n1.label_id AS first_label_id,n2.label_id AS second_label_id,
                prior.label_id AS previous_label_id,decision.label_id AS approved_label_id
@@ -169,10 +179,16 @@ def reviews(dataset_id: Id, db: DB, actor: Actor, open_only: bool = True,
         LEFT JOIN LabelRevision prior ON prior.dataset_id=c.dataset_id AND prior.image_no=c.image_no
             AND prior.revision_no=COALESCE(decision.revision_no-1,i.last_revision_no)
         WHERE c.dataset_id=%s AND (NOT %s OR c.open_marker=1)
-          AND (%s IS NULL OR c.image_no=%s) AND (%s OR (a1.annotator_id<>%s AND a2.annotator_id<>%s))
-        ORDER BY c.opened_at,c.image_no,c.case_no""",
-        (dataset_id, open_only, image_no, image_no,
-         membership["project_role"] == "MANAGER", actor.user_id, actor.user_id))
+          AND (%s IS NULL OR c.image_no=%s) AND (%s OR (a1.annotator_id<>%s AND a2.annotator_id<>%s))"""
+    args = [dataset_id, open_only, image_no, image_no,
+            membership["project_role"] == "MANAGER", actor.user_id, actor.user_id]
+    if q:
+        sql += """ AND (CAST(c.image_no AS CHAR) LIKE %s
+                        OR c.case_type COLLATE utf8mb4_0900_ai_ci LIKE %s
+                        OR c.decision_reason COLLATE utf8mb4_0900_ai_ci LIKE %s)"""
+        args += [image_number(q), contains(q), contains(q)]
+    columns = {"opened_at": "c.opened_at", "image_no": "c.image_no", "case_type": "c.case_type"}
+    return rows(db, sql + ordering(columns, sort, order, "c.image_no", "c.case_no"), tuple(args))
 
 
 @router.post(IMAGE + "/reviews/{case_no}/resolve", status_code=204)

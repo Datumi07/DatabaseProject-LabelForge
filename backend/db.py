@@ -59,7 +59,7 @@ def audited_transaction(db, actor_id: int):
 
 
 def rows(db, sql, args=()):
-    with db.cursor(dictionary=True) as cursor:
+    with db.cursor(dictionary=True, prepared=True) as cursor:
         cursor.execute(sql, args)
         return cursor.fetchall()
 
@@ -72,16 +72,32 @@ def one(db, sql, args=()):
 
 
 def execute(db, sql, args=()):
-    with db.cursor() as cursor:
+    with db.cursor(prepared=True) as cursor:
         cursor.execute(sql, args)
         return cursor.lastrowid
+
+
+def contains(q):
+    """LIKE pattern that treats %, _ and backslash in user input as ordinary characters."""
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def image_number(q):
+    """The UI shows images as #12, so accept the same text in a search."""
+    return contains(q.removeprefix("#") or q)
+
+
+def ordering(columns, sort, order, *tiebreak):
+    """ORDER BY built only from the fixed column map of a route; user text never reaches the SQL."""
+    direction = "DESC" if order == "desc" else "ASC"
+    return " ORDER BY " + ", ".join(f"{column} {direction}" for column in (columns[sort], *tiebreak))
 
 
 def workflow(procedure, dataset_id, image_no, actor_id, *values):
     # Procedures are fixed by the route. They own their transaction, including rollback.
     args = (dataset_id, image_no, actor_id, *values)
     placeholders = ", ".join(["%s"] * len(args))
-    with connect("WORKFLOW") as db, db.cursor() as cursor:
+    with connect("WORKFLOW") as db, db.cursor(prepared=True) as cursor:
         cursor.execute(f"CALL {procedure}({placeholders})", args)
         while cursor.nextset():
             pass

@@ -22,6 +22,7 @@ from dotenv import dotenv_values
 from PIL import Image
 
 from .auth import passwords
+from .crypto import SEALED, USE_CBC, sealed
 from .releases import publish_version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,6 +76,10 @@ def load_env_config(host: str, port: int, database: str, image_root: str | None 
             config[secret_key] = secrets.token_urlsafe(24)
     if not config.get("LF_JWT_SECRET") or len(config["LF_JWT_SECRET"].encode()) < 32:
         config["LF_JWT_SECRET"] = secrets.token_hex(32)
+    if not config.get("LF_ENC_KEY"):
+        config["LF_ENC_KEY"] = secrets.token_hex(32)
+    elif not re.fullmatch(r"[0-9a-fA-F]{64}", config["LF_ENC_KEY"]):
+        raise SystemExit("LF_ENC_KEY in .env must be exactly 64 hexadecimal characters. Restore the original key.")
     return config
 
 
@@ -158,14 +163,15 @@ def seed_demo(conn, config: dict[str, str]) -> None:
         ]
         creds: list[tuple[str, str, str]] = []
         user_ids: dict[str, int] = {}
+        cur.execute(USE_CBC)
 
         conn.start_transaction()
         try:
             for email, role_label, is_admin, _ in demo_users:
                 raw_pw = secrets.token_urlsafe(12)
                 cur.execute(
-                    "INSERT INTO AppUser(email, password_hash, is_admin) VALUES (%s, %s, %s)",
-                    (email, passwords.hash(raw_pw), 1 if is_admin else 0),
+                    f"INSERT INTO AppUser(email, password_hash, password_iv, is_admin) VALUES (%s, {SEALED}, %s)",
+                    (email, *sealed(passwords.hash(raw_pw), config["LF_ENC_KEY"]), 1 if is_admin else 0),
                 )
                 user_ids[email] = cur.lastrowid
                 creds.append((email, role_label, raw_pw))
@@ -348,10 +354,11 @@ def seed_demo(conn, config: dict[str, str]) -> None:
     )
 
 
-def activate_demo_logins(conn, database: str) -> None:
+def activate_demo_logins(conn, database: str, key: str) -> None:
     """Replace disabled ('!') fixture passwords from data.seed_workflow and ensure an admin exists."""
     creds: list[tuple[str, str, str]] = []
     with conn.cursor() as cur:
+        cur.execute(USE_CBC)
         conn.start_transaction()
         try:
             cur.execute(
@@ -381,16 +388,17 @@ def activate_demo_logins(conn, database: str) -> None:
             if not has_admin:
                 raw_pw = secrets.token_urlsafe(12)
                 cur.execute(
-                    "INSERT INTO AppUser(email, password_hash, is_admin) VALUES (%s, %s, 1)",
-                    ("admin@example.invalid", passwords.hash(raw_pw)),
+                    f"INSERT INTO AppUser(email, password_hash, password_iv, is_admin) VALUES (%s, {SEALED}, 1)",
+                    ("admin@example.invalid", *sealed(passwords.hash(raw_pw), key)),
                 )
                 creds.append(("admin@example.invalid", "Administrator", raw_pw))
 
             for user_id, email, is_admin, roles in disabled_users:
                 raw_pw = secrets.token_urlsafe(12)
                 cur.execute(
-                    "UPDATE AppUser SET password_hash = %s WHERE user_id = %s",
-                    (passwords.hash(raw_pw), user_id),
+                    "UPDATE AppUser SET password_hash = AES_ENCRYPT(%s, UNHEX(%s), UNHEX(%s)), "
+                    "password_iv = UNHEX(%s) WHERE user_id = %s",
+                    (*sealed(passwords.hash(raw_pw), key), user_id),
                 )
                 role_label = "Administrator" if is_admin else (roles or "User")
                 creds.append((email, role_label, raw_pw))
@@ -418,6 +426,19 @@ def activate_demo_logins(conn, database: str) -> None:
         f"({len(disabled_users)} fixture account(s) updated). "
         f"Credentials written to .local/demo-accounts.md"
     )
+
+
+def encrypt_existing_hashes(cur, key: str) -> int:
+    """Wrap Argon2 hashes stored without an IV (upgraded installations). Safe to repeat."""
+    cur.execute(USE_CBC)
+    cur.execute("SELECT user_id, password_hash FROM AppUser "
+                "WHERE password_iv IS NULL AND password_hash LIKE '$argon2%'")
+    found = cur.fetchall()
+    for user_id, digest in found:
+        cur.execute("UPDATE AppUser SET password_hash = AES_ENCRYPT(%s, UNHEX(%s), UNHEX(%s)), "
+                    "password_iv = UNHEX(%s) WHERE user_id = %s AND password_iv IS NULL",
+                    (*sealed(bytes(digest).decode(), key), user_id))
+    return len(found)
 
 
 def main() -> None:
@@ -473,15 +494,25 @@ def main() -> None:
             if config["LF_IMAGE_ROOT"] == "data/demo":
                 config["LF_IMAGE_ROOT"] = "data/build"
 
+        env_path = ROOT / ".env"
+        if not (env_path.exists() and dotenv_values(env_path).get("LF_ENC_KEY")):
+            cur.execute("SELECT EXISTS(SELECT 1 FROM AppUser WHERE password_iv IS NOT NULL)")
+            if cur.fetchone()[0]:
+                raise SystemExit("This database already has encrypted passwords. "
+                                 "Put its LF_ENC_KEY back into .env and run setup again.")
+
         provision_users(cur, database, config)
         print(f"Provisioned MySQL accounts: {config['LF_DB_USER']}, {config['LF_WORKFLOW_USER']}, {config['LF_PUBLISHER_USER']}.")
         write_env_file(config)
         print("Updated .env.")
+        # Only after the key is saved, so encrypted rows can never outlive it.
+        if wrapped := encrypt_existing_hashes(cur, config["LF_ENC_KEY"]):
+            print(f"Encrypted {wrapped} existing password hash(es).")
 
         if args.seed_demo:
             seed_demo(conn, config)
         elif args.activate_demo_logins:
-            activate_demo_logins(conn, database)
+            activate_demo_logins(conn, database, config["LF_ENC_KEY"])
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ class ApiTests(unittest.TestCase):
         while cursor.nextset():
             pass
         env = {"LF_DB_NAME": name, "LF_DB_HOST": host, "LF_DB_PORT": port,
-               "LF_JWT_SECRET": secrets.token_hex(32)}
+               "LF_JWT_SECRET": secrets.token_hex(32), "LF_ENC_KEY": secrets.token_hex(32)}
         suffix = uuid4().hex[:10]
         svc_accounts = {
             "DB": f"lf_t_db_{suffix}",
@@ -75,10 +75,12 @@ class ApiTests(unittest.TestCase):
         cls.headers = {}
         pw = secrets.token_urlsafe(18)
         digest = passwords.hash(pw)
+        from backend.crypto import SEALED, USE_CBC, sealed
+        cursor.execute(USE_CBC)
         for account in ("manager", "alice", "bao", "reviewer", "outsider"):
             email = account + "@example.test"
-            cursor.execute("INSERT INTO AppUser(email,password_hash,is_admin) VALUES(%s,%s,%s)",
-                           (email, digest, account == "manager"))
+            cursor.execute(f"INSERT INTO AppUser(email,password_hash,password_iv,is_admin) VALUES(%s,{SEALED},%s)",
+                           (email, *sealed(digest, env["LF_ENC_KEY"]), account == "manager"))
             login = cls.client.post("/api/auth/token", data={"username": email, "password": pw})
             login.raise_for_status()
             cls.headers[account] = {"Authorization": "Bearer " + login.json()["access_token"]}
@@ -259,6 +261,95 @@ class ApiTests(unittest.TestCase):
         self.api("manager", "DELETE", f"{other_path}/members/{third['user_id']}", 409)
         self.api("manager", "PUT", f"{other_path}/members/{third['user_id']}", 409,
                  json={"project_role": "ANNOTATOR"})
+
+    def test_password_is_encrypted_and_disabled_account_cannot_sign_in(self):
+        from backend.db import connect, execute, rows
+        email, password = f"enc-{uuid4().hex[:8]}@example.test", secrets.token_urlsafe(16)
+        self.api("manager", "POST", "/users", 201, json={"email": email, "password": password})
+        with connect() as db:
+            row = rows(db, "SELECT password_hash, password_iv FROM AppUser WHERE email=%s", (email,))[0]
+            self.assertNotIn(b"argon2", bytes(row["password_hash"]))
+            self.assertEqual(len(row["password_iv"]), 16)
+            off = f"off-{uuid4().hex[:8]}@example.test"
+            execute(db, "INSERT INTO AppUser(email,password_hash) VALUES(%s,'!')", (off,))
+        ok = self.client.post("/api/auth/token", data={"username": email, "password": password})
+        self.assertEqual(ok.status_code, 200)
+        denied = self.client.post("/api/auth/token", data={"username": off, "password": "!"})
+        self.assertEqual(denied.status_code, 401)
+
+    def test_setup_encrypts_hashes_left_by_the_upgrade(self):
+        from backend.auth import passwords
+        from backend.setup_dev import encrypt_existing_hashes
+        import mysql.connector
+        email, password = f"old-{uuid4().hex[:8]}@example.test", secrets.token_urlsafe(16)
+        admin = mysql.connector.connect(
+            host=os.environ["LF_TEST_HOST"], port=int(os.getenv("LF_TEST_PORT", "3306")),
+            user=os.environ["LF_TEST_USER"], password=os.getenv("LF_TEST_PASSWORD", ""),
+            database=os.environ["LF_DB_NAME"], autocommit=True)
+        with admin, admin.cursor() as cur:
+            cur.execute("INSERT INTO AppUser(email,password_hash) VALUES(%s,%s)",
+                        (email, passwords.hash(password)))
+            form = {"username": email, "password": password}
+            self.assertEqual(self.client.post("/api/auth/token", data=form).status_code, 401)
+            self.assertEqual(encrypt_existing_hashes(cur, os.environ["LF_ENC_KEY"]), 1)
+            self.assertEqual(encrypt_existing_hashes(cur, os.environ["LF_ENC_KEY"]), 0)
+            self.assertEqual(self.client.post("/api/auth/token", data=form).status_code, 200)
+
+    def test_trends_and_audit_actor(self):
+        for who, assignment in zip(("alice", "bao"), self.assign()):
+            self.api(who, "POST", self.image + "/annotations", 204,
+                     json={"assignment_id": assignment, "label_id": self.labels[0]})
+        for granularity, length in (("day", 10), ("month", 7), ("year", 4)):
+            point, = self.api("manager", "GET", f"{self.project}/analytics/trends?granularity={granularity}")
+            self.assertEqual(len(point["period"]), length)
+            self.assertEqual((point["initial_approvals"], point["cumulative_approvals"],
+                              point["previous_approvals"]), (1, 1, None))
+        self.api("manager", "GET", self.project + "/analytics/trends?granularity=week", 422)
+        self.api("alice", "GET", self.project + "/analytics/trends", 403)
+        grants = [e for e in self.api("manager", "GET", "/audit?limit=200") if e["action"] == "MEMBER_GRANTED"]
+        self.assertEqual(grants[0]["actor_id"], 1)
+
+    def test_search_and_sort(self):
+        for name in ("zeta_1", "Alpha%", "beta"):
+            self.api("manager", "POST", self.project + "/datasets", 201, json={"name": name})
+        path = self.project + "/datasets"
+        names = lambda query: [d["name"] for d in self.api("manager", "GET", path + query)]
+        self.assertEqual(names("?sort=name"), ["Alpha%", "beta", "Images", "zeta_1"])
+        self.assertEqual(names("?sort=name&order=desc")[0], "zeta_1")
+        self.assertEqual(names("?q=ALPHA"), ["Alpha%"])
+        self.assertEqual(names("?q=%25"), ["Alpha%"])   # a literal percent sign, not a wildcard
+        self.assertEqual(names("?q=_"), ["zeta_1"])
+        self.assertEqual(len(self.api("manager", "GET", self.dataset + "/images?q=%231")), 1)
+        self.assertEqual(self.api("manager", "GET", self.dataset + "/images?q=%23"), [])
+        self.assertEqual(names("?q=' OR '1'='1"), [])
+        self.api("manager", "GET", path + "?sort=name;DROP", 422)
+        self.api("manager", "GET", path + "?order=sideways", 422)
+        for url in ("/projects?q=sig&sort=name", "/admin/projects?q=sig&sort=status",
+                    "/users?q=alice&sort=email", self.project + "/labels?q=a&sort=label_name",
+                    self.dataset + "/images?q=1&sort=workflow_status",
+                    self.dataset + "/reviews?q=audit&sort=case_type&order=desc"):
+            self.api("manager", "GET", url)
+
+    def test_update_requires_state_and_label_names_are_safe(self):
+        labels = self.project + "/labels"
+        one = f"{labels}/{self.labels[0]}"
+        self.api("manager", "PUT", one, json={"label_name": "A", "is_active": False})
+        self.api("manager", "PUT", one, 422, json={"label_name": "A"})
+        self.api("manager", "PUT", self.project, 422, json={"name": "Signs", "audit_rate": 0})
+        self.api("manager", "PUT", self.dataset, 422, json={"name": "Images"})
+        for name in ("=1+1", "+x", "-x", "@x", "\t=x"):
+            self.api("manager", "POST", labels, 422, json={"label_name": name})
+        self.api("manager", "POST", labels, 201, json={"label_name": "No-parking"})
+
+    def test_archived_publish_is_a_conflict(self):
+        self.api("manager", "PUT", self.dataset, json={"name": "Images", "status": "ARCHIVED"})
+        self.api("manager", "POST", self.dataset + "/versions", 409)
+        self.api("outsider", "POST", self.dataset + "/versions", 403)
+
+    def test_login_is_rate_limited(self):
+        form = {"username": f"nobody-{uuid4().hex}@example.test", "password": "wrong"}
+        codes = [self.client.post("/api/auth/token", data=form).status_code for _ in range(7)]
+        self.assertEqual(codes, [401] * 5 + [429] * 2)
 
     def test_reviewer_cannot_reopen_own_annotation(self):
         for who, assignment in zip(("alice", "bao"), self.assign()):

@@ -35,7 +35,7 @@ def _transaction(connection):
     """Use an idle connection and hold the manager grant until commit."""
     connection.start_transaction(isolation_level="REPEATABLE READ")
     try:
-        with connection.cursor() as cursor:
+        with connection.cursor(prepared=True) as cursor:
             yield cursor
         connection.commit()
     except BaseException:
