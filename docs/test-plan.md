@@ -39,3 +39,7 @@ For D03 repeat with a fresh schema to observe different lock orderings. A deadlo
 4. Reproduce the [benchmark](../benchmark/README.md) separately. Check ordered digests before comparing times. See [both runs](../benchmark/final/README.md) for the change in the joined query ranking.
 
 Record the commit, MySQL version, fixture, commands, pass/fail/skip counts and observed deviations for each new run.
+
+## Reconcile the report figures
+
+Run `python scripts/check_report.py` to print both published timing tables and verify row counts and ordered result digests across index configurations and runs. Add `--history .local/trends` after generating the Reviewed seed 3030 JSON arrays. The script compares month and year totals with daily events, recomputes both window fields and checks the reported totals for each project. It checks recorded data only. It does not run MySQL or call the API.
