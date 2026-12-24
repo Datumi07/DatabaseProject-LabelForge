@@ -35,3 +35,9 @@ WHERE a.image_no IS NULL OR b.image_no IS NULL OR a.revision_no<>b.revision_no
    OR CAST(a.exported_label AS BINARY)<>CAST(b.exported_label AS BINARY)
    OR a.decision_source<>b.decision_source
 ORDER BY k.image_no;
+
+-- Daily production decisions cover all datasets in the selected project.
+SELECT project_id, activity_date, initial_approvals, corrections
+FROM DailyProjectApproval
+WHERE project_id = (SELECT project_id FROM Dataset WHERE dataset_id=@dataset)
+ORDER BY activity_date;

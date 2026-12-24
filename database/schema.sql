@@ -5,7 +5,8 @@ SET time_zone = '+00:00';
 CREATE TABLE AppUser (
     user_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(254) COLLATE utf8mb4_0900_as_ci NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
+    password_hash VARBINARY(255) NOT NULL,
+    password_iv BINARY(16) NULL,
     is_admin TINYINT UNSIGNED NOT NULL DEFAULT 0 CHECK (is_admin IN (0,1)),
     is_active TINYINT UNSIGNED NOT NULL DEFAULT 1 CHECK (is_active IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -108,7 +109,7 @@ CREATE TABLE ReviewCase (
     open_marker TINYINT GENERATED ALWAYS AS (IF(resolved_at IS NULL, 1, NULL)) VIRTUAL,
     PRIMARY KEY (dataset_id, image_no, case_no),
     UNIQUE (dataset_id, image_no, open_marker),
-    INDEX review_queue (open_marker, opened_at, dataset_id, image_no),
+    INDEX review_queue (dataset_id, open_marker, opened_at, image_no, case_no),
     FOREIGN KEY (dataset_id, image_no) REFERENCES Image(dataset_id, image_no),
     FOREIGN KEY (reviewer_id) REFERENCES AppUser(user_id),
     CHECK ((resolved_at IS NULL AND reviewer_id IS NULL AND decision_reason IS NULL)
@@ -425,6 +426,19 @@ CREATE TRIGGER datasetversion_no_delete BEFORE DELETE ON DatasetVersion FOR EACH
 
 DELIMITER ;
 
+-- Count decisions by UTC approval day, including every subsequent revision.
+CREATE VIEW DailyProjectApproval AS
+SELECT d.project_id, DATE(r.approved_at) AS activity_date,
+       COUNT(IF(r.revision_no = 1, 1, NULL)) AS initial_approvals,
+       COUNT(IF(r.revision_no > 1, 1, NULL)) AS corrections
+FROM LabelRevision r
+JOIN Dataset d USING (dataset_id)
+WHERE NOT EXISTS (
+    SELECT 1 FROM ReferenceItem ref
+    WHERE ref.dataset_id = r.dataset_id AND ref.image_no = r.image_no
+)
+GROUP BY d.project_id, DATE(r.approved_at);
+
 -- Decision provenance is immutable through the revision and its resolved case.
 CREATE VIEW PublishedDecision AS
 SELECT i.dataset_id, i.version_no, i.image_no, i.revision_no, i.exported_label,
@@ -458,19 +472,33 @@ BEGIN
     VALUES(actor,event_name_in,'Image',CONCAT(d,'/',i),payload);
 END$$
 
+-- The API sets @lf_actor on this connection. Bootstrap and seed sessions may leave it NULL.
+CREATE TRIGGER user_insert AFTER INSERT ON AppUser FOR EACH ROW
+    INSERT INTO AuditLog(actor_id,action,entity_type,entity_key,detail)
+    VALUES(@lf_actor,'USER_CREATED','AppUser',NEW.user_id,CONCAT('is_active=',NEW.is_active))$$
+
+CREATE TRIGGER user_update AFTER UPDATE ON AppUser FOR EACH ROW
+BEGIN
+    IF OLD.is_active <> NEW.is_active THEN
+        INSERT INTO AuditLog(actor_id,action,entity_type,entity_key,detail)
+        VALUES(@lf_actor,IF(NEW.is_active=1,'USER_ACTIVATED','USER_DEACTIVATED'),
+               'AppUser',NEW.user_id,CONCAT('is_active=',NEW.is_active));
+    END IF;
+END$$
+
 CREATE TRIGGER membership_insert AFTER INSERT ON ProjectMember FOR EACH ROW
-    INSERT INTO AuditLog(action,entity_type,entity_key,detail)
-    VALUES('MEMBER_GRANTED','ProjectMember',CONCAT(NEW.project_id,'/',NEW.user_id),
+    INSERT INTO AuditLog(actor_id,action,entity_type,entity_key,detail)
+    VALUES(@lf_actor,'MEMBER_GRANTED','ProjectMember',CONCAT(NEW.project_id,'/',NEW.user_id),
            NEW.project_role)$$
 
 CREATE TRIGGER membership_update AFTER UPDATE ON ProjectMember FOR EACH ROW
-    INSERT INTO AuditLog(action,entity_type,entity_key,detail)
-    VALUES('MEMBER_UPDATED','ProjectMember',CONCAT(NEW.project_id,'/',NEW.user_id),
+    INSERT INTO AuditLog(actor_id,action,entity_type,entity_key,detail)
+    VALUES(@lf_actor,'MEMBER_UPDATED','ProjectMember',CONCAT(NEW.project_id,'/',NEW.user_id),
            CONCAT(OLD.project_role,' -> ',NEW.project_role))$$
 
 CREATE TRIGGER membership_delete AFTER DELETE ON ProjectMember FOR EACH ROW
-    INSERT INTO AuditLog(action,entity_type,entity_key,detail)
-    VALUES('MEMBER_REVOKED','ProjectMember',CONCAT(OLD.project_id,'/',OLD.user_id),
+    INSERT INTO AuditLog(actor_id,action,entity_type,entity_key,detail)
+    VALUES(@lf_actor,'MEMBER_REVOKED','ProjectMember',CONCAT(OLD.project_id,'/',OLD.user_id),
            OLD.project_role)$$
 
 -- Call on an idle connection. The procedure owns its transaction.

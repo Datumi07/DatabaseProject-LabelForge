@@ -100,9 +100,19 @@ Provision three MySQL users for the server. Keep database administration credent
 
 | Connection | Required privileges on the selected schema |
 | --- | --- |
-| DB | SELECT on catalog and workflow data, ImageWorkflow, AuditLog and published metadata. INSERT on AppUser(email,password_hash), Project(name,audit_rate,status), Dataset(project_id,name,status), Label(project_id,label_name,is_active), ProjectMember, Image(dataset_id,file_path,file_sha256) and ReferenceItem. UPDATE on AppUser(is_active), Project(name,audit_rate,status), Dataset(name,status), Label(label_name,is_active), ProjectMember(project_role). DELETE on ProjectMember, Project, Dataset and Label. |
+| DB | SELECT on catalog and workflow data, ImageWorkflow, DailyProjectApproval, AuditLog and published metadata. INSERT on AppUser(email,password_hash,password_iv), Project(name,audit_rate,status), Dataset(project_id,name,status), Label(project_id,label_name,is_active), ProjectMember, Image(dataset_id,file_path,file_sha256) and ReferenceItem. UPDATE on AppUser(is_active), Project(name,audit_rate,status), Dataset(name,status), Label(label_name,is_active), ProjectMember(project_role). DELETE on ProjectMember, Project, Dataset and Label. |
 | WORKFLOW | EXECUTE on the six public workflow procedures. See [workflow_role.sql](../database/workflow_role.sql). If using a role, enable it by default for the account. |
 | PUBLISHER | EXECUTE on sp_begin_version, INSERT on VersionItem, UPDATE on DatasetVersion(published_at,csv_sha256) and SELECT on Dataset, ProjectMember, AppUser, LabelRevision, Label, Image, Assignment, Annotation, ReferenceItem, ReviewCase, DatasetVersion, VersionItem and PublishedDecision. |
+
+### Upgrading from 3a10cb1
+
+For a new database use `schema.sql` as usual. For an existing installation, back up the database and pause writes. As the schema owner, select the target database and run [upgrade_3a10cb1.sql](../database/upgrade_3a10cb1.sql) once in a dedicated session with stop-on-error enabled. MySQL commits DDL implicitly. The script preserves existing hashes and leaves IVs NULL. Rerun `python -m backend.setup_dev` with the original host, port, database and service account configuration to refresh grants. Setup skips DDL on populated databases.
+
+- Login accepts the Argon2 hash as bytes. The current format leaves `password_iv` NULL, including for `!` and `x` fixtures. No encryption key or API payload change is required.
+- Wrap AppUser and ProjectMember writes in `audited_transaction(db, actor.user_id)`. It passes the authenticated user to triggers through `@lf_actor` and clears it on exit. Account events expose only the target ID and active flag. Bootstrap actions can have a NULL actor.
+- Query `DailyProjectApproval` with an authorized project ID for UTC daily initial approvals and corrections. The view excludes reference images. The existing analytics endpoint still reports current workflow totals, including reference tasks, separately from reference accuracy.
+
+### First administrator
 
 For an empty installation, generate the first administrator's Argon2 hash locally.
 

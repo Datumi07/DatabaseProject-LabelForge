@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 
 from .auth import Actor, Admin, access, passwords
-from .db import DB, execute, one, rows, transaction
+from .db import DB, audited_transaction, execute, one, rows, transaction
 from .schemas import (
     AccountStatus, Dataset, DatasetInput, Grant, Id, Label, LabelInput, LogEntry,
     Member, MyProject, NewUser, Project, ProjectInput, User,
@@ -21,8 +21,10 @@ def users(db: DB, admin: Admin) -> list[User]:
 
 @admin_routes.post("/users", status_code=201)
 def create_user(body: NewUser, db: DB, admin: Admin) -> User:
-    user_id = execute(db, "INSERT INTO AppUser(email,password_hash) VALUES(%s,%s)",
-                      (body.email, passwords.hash(body.password.get_secret_value())))
+    digest = passwords.hash(body.password.get_secret_value())
+    with audited_transaction(db, admin.user_id):
+        user_id = execute(db, "INSERT INTO AppUser(email,password_hash) VALUES(%s,%s)",
+                          (body.email, digest))
     return User(user_id=user_id, email=body.email, is_admin=False, is_active=True)
 
 
@@ -51,7 +53,7 @@ def require_remaining_manager(db, project_id: int, excluded_user_id: int) -> Non
 def change_account(user_id: Id, body: AccountStatus, db: DB, admin: Admin):
     if user_id == admin.user_id and not body.is_active:
         raise HTTPException(409, "Cannot deactivate your own account")
-    with transaction(db):
+    with audited_transaction(db, admin.user_id):
         if not body.is_active:
             managed = rows(
                 db,
@@ -89,7 +91,7 @@ def projects(db: DB, actor: Actor) -> list[MyProject]:
 @router.post("/projects", status_code=201)
 def create_project(body: ProjectInput, db: DB, actor: Actor) -> Project:
     """An administrator or existing manager can create a project and becomes its first manager."""
-    with transaction(db):
+    with audited_transaction(db, actor.user_id):
         if not actor.is_admin and not rows(db, """SELECT project_id FROM ProjectMember
                 WHERE user_id=%s AND project_role='MANAGER' LIMIT 1 FOR SHARE""", (actor.user_id,)):
             raise HTTPException(403, "Manager or administrator required")
@@ -118,7 +120,7 @@ def update_project(project_id: Id, body: ProjectInput, db: DB, actor: Actor) -> 
 @router.delete("/projects/{project_id}", status_code=204)
 def delete_project(project_id: Id, db: DB, actor: Actor):
     """Only an empty project with a single manager can be removed."""
-    with transaction(db):
+    with audited_transaction(db, actor.user_id):
         access(db, actor, project_id=project_id, roles=MANAGER)
         execute(db, "DELETE FROM ProjectMember WHERE project_id=%s AND user_id=%s", (project_id, actor.user_id))
         execute(db, "DELETE FROM Project WHERE project_id=%s", (project_id,))
@@ -134,7 +136,7 @@ def members(project_id: Id, db: DB, actor: Actor) -> list[Member]:
 
 @router.put("/projects/{project_id}/members/{user_id}", status_code=204)
 def grant(project_id: Id, user_id: Id, body: Grant, db: DB, admin: Admin):
-    with transaction(db):
+    with audited_transaction(db, admin.user_id):
         if body.project_role != "MANAGER":
             require_remaining_manager(db, project_id, user_id)
         else:
@@ -146,7 +148,7 @@ def grant(project_id: Id, user_id: Id, body: Grant, db: DB, admin: Admin):
 
 @router.delete("/projects/{project_id}/members/{user_id}", status_code=204)
 def revoke(project_id: Id, user_id: Id, db: DB, admin: Admin):
-    with transaction(db):
+    with audited_transaction(db, admin.user_id):
         require_remaining_manager(db, project_id, user_id)
         execute(db, "DELETE FROM ProjectMember WHERE project_id=%s AND user_id=%s", (project_id, user_id))
 

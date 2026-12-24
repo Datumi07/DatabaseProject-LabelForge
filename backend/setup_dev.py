@@ -30,7 +30,7 @@ SAFE_IDENT = re.compile(r"^[A-Za-z0-9_]+$")
 DB_SELECT_OBJECTS = (
     "AppUser", "Project", "ProjectMember", "Dataset", "Label", "Image",
     "Assignment", "Annotation", "ReferenceItem", "ReviewCase", "LabelRevision",
-    "DatasetVersion", "VersionItem", "AuditLog", "ImageWorkflow", "PublishedDecision",
+    "DatasetVersion", "VersionItem", "AuditLog", "ImageWorkflow", "PublishedDecision", "DailyProjectApproval",
 )
 WORKFLOW_PROCS = (
     "sp_assign_pair", "sp_cancel_assignment", "sp_reassign",
@@ -102,7 +102,7 @@ def provision_users(cursor, database: str, config: dict[str, str]) -> None:
         # DB account: scoped catalog CRUD & reads
         for obj in DB_SELECT_OBJECTS:
             cursor.execute(f"GRANT SELECT ON `{database}`.`{obj}` TO `{db_user}`@'{host}'")
-        cursor.execute(f"GRANT INSERT (email, password_hash) ON `{database}`.`AppUser` TO `{db_user}`@'{host}'")
+        cursor.execute(f"GRANT INSERT (email, password_hash, password_iv) ON `{database}`.`AppUser` TO `{db_user}`@'{host}'")
         cursor.execute(f"GRANT INSERT (name, audit_rate, status) ON `{database}`.`Project` TO `{db_user}`@'{host}'")
         cursor.execute(f"GRANT INSERT (project_id, name, status) ON `{database}`.`Dataset` TO `{db_user}`@'{host}'")
         cursor.execute(f"GRANT INSERT (project_id, label_name, is_active) ON `{database}`.`Label` TO `{db_user}`@'{host}'")
