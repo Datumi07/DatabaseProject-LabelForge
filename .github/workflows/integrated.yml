@@ -1,0 +1,41 @@
+name: Integrated checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/integrated.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: |
+          python -m pip install -r backend/requirements-dev.txt -r data/requirements.txt
+          npm install --global pnpm@11
+          pnpm --dir frontend install --frozen-lockfile
+      - name: Check measurements and run against the disposable runner database
+        env:
+          LF_TEST_HOST: 127.0.0.1
+          LF_TEST_USER: root
+          LF_TEST_PASSWORD: root
+        run: |
+          sudo systemctl start mysql
+          python scripts/check_report.py
+          LF_ADMIN_PASSWORD="$LF_TEST_PASSWORD" python -m backend.setup_dev --database labelforge_color_demo --seed-demo
+          python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
+          pnpm --dir frontend dev --host 127.0.0.1 --port 5174 --strictPort &
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8000/health
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:5174/ > /dev/null
+          python scripts/run_all_tests.py --full --live .local/demo-accounts.md
