@@ -38,7 +38,7 @@ WORKFLOW_PROCS = (
     "sp_submit_annotation", "sp_resolve_review", "sp_reopen_review",
 )
 PUBLISHER_SELECT_OBJECTS = (
-    "Dataset", "ProjectMember", "AppUser", "LabelRevision", "Label", "Image",
+    "Dataset", "ProjectMember", "LabelRevision", "Label", "Image",
     "Assignment", "Annotation", "ReferenceItem", "ReviewCase", "DatasetVersion",
     "VersionItem", "PublishedDecision",
 )
@@ -130,6 +130,8 @@ def provision_users(cursor, database: str, config: dict[str, str]) -> None:
         cursor.execute(f"GRANT EXECUTE ON PROCEDURE `{database}`.`sp_begin_version` TO `{pub_user}`@'{host}'")
         cursor.execute(f"GRANT INSERT ON `{database}`.`VersionItem` TO `{pub_user}`@'{host}'")
         cursor.execute(f"GRANT UPDATE (published_at, csv_sha256) ON `{database}`.`DatasetVersion` TO `{pub_user}`@'{host}'")
+        # _require_manager only needs identity and active status for its locking read.
+        cursor.execute(f"GRANT SELECT (user_id, is_active) ON `{database}`.`AppUser` TO `{pub_user}`@'{host}'")
         for obj in PUBLISHER_SELECT_OBJECTS:
             cursor.execute(f"GRANT SELECT ON `{database}`.`{obj}` TO `{pub_user}`@'{host}'")
 

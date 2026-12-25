@@ -103,7 +103,7 @@ Provision three MySQL users for the server. Keep database administration credent
 | --- | --- |
 | DB | SELECT on catalog and workflow data, ImageWorkflow, DailyProjectApproval, AuditLog and published metadata. INSERT on AppUser(email,password_hash,password_iv), Project(name,audit_rate,status), Dataset(project_id,name,status), Label(project_id,label_name,is_active), ProjectMember, Image(dataset_id,file_path,file_sha256) and ReferenceItem. UPDATE on AppUser(is_active), Project(name,audit_rate,status), Dataset(name,status), Label(label_name,is_active), ProjectMember(project_role). DELETE on ProjectMember, Project, Dataset and Label. |
 | WORKFLOW | EXECUTE on the six public workflow procedures. See [workflow_role.sql](../database/workflow_role.sql). If using a role, enable it by default for the account. |
-| PUBLISHER | EXECUTE on sp_begin_version, INSERT on VersionItem, UPDATE on DatasetVersion(published_at,csv_sha256) and SELECT on Dataset, ProjectMember, AppUser, LabelRevision, Label, Image, Assignment, Annotation, ReferenceItem, ReviewCase, DatasetVersion, VersionItem and PublishedDecision. |
+| PUBLISHER | EXECUTE on sp_begin_version, INSERT on VersionItem, UPDATE on DatasetVersion(published_at,csv_sha256) SELECT on AppUser(user_id, is_active) and SELECT on Dataset, ProjectMember, LabelRevision, Label, Image, Assignment, Annotation, ReferenceItem, ReviewCase, DatasetVersion, VersionItem and PublishedDecision. |
 
 ### Upgrading from 3a10cb1
 
@@ -177,3 +177,7 @@ Use a separate test account with `CREATE DATABASE`, `DROP`, `CREATE USER`, and `
 ```powershell
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+### Existing publisher permissions
+
+The [December 24 grant capture](../docs/grants-integrated.txt) predates the column restriction. Fresh publisher accounts only need user_id and is_active on AppUser. MySQL grants accumulate. Provisioning alone does not remove old privileges. For existing installations review SHOW GRANTS for both host entries and all roles. On a dedicated local instance, replace any older table-wide AppUser SELECT grant with the two-column grant before testing publication. Keep the separate authentication account for credential handling.

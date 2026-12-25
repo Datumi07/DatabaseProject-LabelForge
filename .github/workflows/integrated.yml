@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/integrated.yml']
+    paths: ['.github/workflows/integrated.yml', 'backend/setup_dev.py', 'scripts/check_report.py']
 permissions:
   contents: read
 jobs:
@@ -34,6 +34,20 @@ jobs:
           sudo systemctl start mysql
           python scripts/check_report.py
           LF_ADMIN_PASSWORD="$LF_TEST_PASSWORD" python -m backend.setup_dev --database labelforge_color_demo --seed-demo
+          python - <<'PY'
+          from backend.db import connect
+          from mysql.connector import Error
+          with connect("PUBLISHER") as db, db.cursor() as cur:
+              cur.execute("SELECT user_id, is_active FROM AppUser LIMIT 0")
+              cur.fetchall()
+              try:
+                  cur.execute("SELECT password_hash FROM AppUser LIMIT 0")
+              except Error as error:
+                  if error.errno not in (1142, 1143):
+                      raise
+              else:
+                  raise RuntimeError("Publisher has excess account access")
+          PY
           python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
           pnpm --dir frontend dev --host 127.0.0.1 --port 5174 --strictPort &
           curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8000/health

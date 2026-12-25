@@ -2,6 +2,8 @@
 import argparse
 import csv
 import json
+import statistics
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -19,11 +21,22 @@ def benchmark():
         with (ROOT / "benchmark" / run / "summary.csv").open(encoding="utf8") as stream:
             records = list(csv.DictReader(stream))
         require(len(records) == 9, f"{run}: expected nine measurements")
+        with (ROOT / "benchmark" / run / "samples.csv").open(encoding="utf8") as stream:
+            samples = list(csv.DictReader(stream))
+        require(len(samples) == 270, f"{run}: expected 270 timed measurements")
         values = {(r["query"], r["index"]): r for r in records}
         for query, count in (("queue", 500), ("first50", 50), ("joined", 500)):
             medians = []
             for index in ("baseline", "original", "candidate"):
                 row = values[query, index]
+                subset = [s for s in samples if s["query"] == query and s["index"] == index]
+                require(len(subset) == 30 and len({s["run"] for s in subset}) == 30,
+                        f"{run}/{query}/{index}: expected 30 distinct runs")
+                times = [float(s["ms"]) for s in subset]
+                require(all(math.isfinite(t) and t >= 0 for t in times),
+                        f"{run}/{query}/{index}: invalid sample")
+                require(abs(statistics.median(times) - float(row["median_ms"])) <= 0.00001,
+                        f"{run}/{query}/{index}: median differs from raw samples")
                 digest = row["result_sha256"]
                 require(int(row["rows_returned"]) == count, f"{run}/{query}: row count")
                 require(len(digest) == 64 and digests.setdefault(query, digest) == digest,
