@@ -39,19 +39,23 @@ After publishing V2, the seed script exported V1 again and compared the complete
 
 ## Review queue query
 
-**Original index.** We ran [EXPLAIN ANALYZE](../database/review_queue_plan.sql) twice on the same 400-image database without references. The first query ignored the queue index. The second allowed MySQL to choose the plan. Both returned the same 11 open cases.
+Each run used 150,000 disputes across 30 datasets. Each configuration received five warmups and 30 measurements per query. Times include local fetch and exclude HTTP and rendering.
 
-| Access path | Rows from the lookup | Rows after filtering | Time to last row at the sort |
-| --- | ---: | ---: | ---: |
-| Primary key by dataset | 59 | 11 | 0.261 ms |
-| Covering review_queue index | 11 | 11 | 0.0243 ms |
+| Query | Run | No queue index (ms) | Original (ms) | Dataset first (ms) |
+|---|---:|---:|---:|---:|
+| Open 500 | 1 | 2.662 | 2.459 | 1.163 |
+| Open 500 | 2 | 2.189 | 2.276 | 0.998 |
+| First 50 | 1 | 1.869 | 1.858 | 0.355 |
+| First 50 | 2 | 1.484 | 1.705 | 0.335 |
+| Joined 500 | 1 | 12.098 | 47.486 | 14.476 |
+| Joined 500 | 2 | 9.920 | 40.741 | 8.091 |
 
-The original index started with the open marker and opening time. Both plans sorted the results. These timings come from one local run on MySQL 8.4.13. Cache state and query order can affect them.
-
-**Current index.** We repeated the query on MySQL 8.4.11 with four synthetic datasets, each containing 100 review cases with 11 open. Ignoring the index read 100 rows for the selected dataset and sorted the 11 matches. MySQL chose a covering lookup on `review_queue(dataset_id, open_marker, opened_at, image_no, case_no)` using both equality filters. It read 11 rows without a separate sort. Both experiments isolate case lookup and exclude API joins, network and browser costs.
+The integrated first-page query took about 5.09 times as long with the original index as with the dataset-first index. The joined query beat the original index in both runs but beat the no-index baseline only in the second. See the [plans and measurements](../benchmark/final/README.md). Run `python scripts/check_report.py` to verify the 540 samples, medians and ordered result digests.
 
 ## Verification and limits
 
-The [API suite](../tests/test_api.py) and [release suite](../tests/test_releases.py) passed all 25 tests on MySQL 8.4.11 and Python 3.13. Coverage includes concurrent submissions, cancellation races, account and membership audit events, binary credentials, index order, daily counts and reference exclusion. The earlier [frontend suite](../frontend/tests/api.test.ts) passed all 13 checks separately on the color demo and both photo bundles using Node 24, pnpm 11.25 and Python 3.12. The live photo test requested all 400 PNGs.
+The [December 24 capture](final-checks.md) records 34 Python and 18 frontend passes at 9b87512. The current suite contains 35 Python and 18 frontend cases. The new competing-review test is outside that capture. An offline run covers three Python and 17 frontend cases. The remaining 32 database/API cases and one live web case require a running environment. Report passes and skips separately. The original grants capture predates the publisher column restriction.
 
-The color demo runs without external images. Reproducing the exact photo counts requires the same prepared bundle and reference list. A fresh download can produce a different selection. The evaluation does not cover production load, all browsers or real annotation accuracy. See the [reproduction guide](../README.md#run-labelforge-locally) and [live walkthrough](demo.md).
+Each history project reuses 400 photos in five datasets. Excluding 200 reference approvals gives 1,800 first approvals per project. The projects have 150 and 141 corrections across 632 and 639 active days respectively. These scripted votes test the workflow and cannot estimate human accuracy.
+
+See the [reproduction instructions](reproduce.md), [test scope](test-plan.md) and [12-minute walkthrough](demo.md).

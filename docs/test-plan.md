@@ -33,7 +33,7 @@ For D03 repeat with a fresh schema to observe different lock orderings. A deadlo
 
 ## Manual evidence for the demo
 
-1. Compare the effective [grants](grants-integrated.txt) on the intended schema. Confirm the workflow account can call the six workflow procedures and the reporting role has no AppUser or ReferenceItem grant. Check other schemas separately.
+1. Compare the effective [grants](grants-integrated.txt) on the intended schema. For a fresh publisher account confirm that SELECT on AppUser is limited to user_id and is_active. The archived grant output predates this change. Confirm the workflow account can call the six workflow procedures and the reporting role has no AppUser or ReferenceItem grant. Check other schemas separately.
 2. Follow the [bundle checks](../data/README.md) on separate fresh databases. Compare V1 and V2 with [demo_checks.sql](../database/demo_checks.sql). Expect 359 rows each on Ordinary or 323 each on Reviewed, zero hidden items, and an unchanged V1 digest.
 3. Use the Reviewed history seed 3030. Compare each of the six API arrays with its expected JSON. Check 1,800 first approvals per project and 150 and 141 corrections. Never add daily, monthly and annual totals together.
 4. Reproduce the [benchmark](../benchmark/README.md) separately. Check ordered digests before comparing times. See [both runs](../benchmark/final/README.md) for the change in the joined query ranking.
@@ -42,4 +42,4 @@ Record the commit, MySQL version, fixture, commands, pass/fail/skip counts and o
 
 ## Reconcile the report figures
 
-Run `python scripts/check_report.py` to print both published timing tables and verify row counts and ordered result digests across index configurations and runs. Add `--history .local/trends` after generating the Reviewed seed 3030 JSON arrays. The script compares month and year totals with daily events, recomputes both window fields and checks the reported totals for each project. It checks recorded data only. It does not run MySQL or call the API.
+Run `python scripts/check_report.py` to print both published timing tables and verify row counts and ordered result digests across index configurations and runs. Add `--history .local/trends` after generating the Reviewed seed 3030 JSON arrays. The script recalculates all 18 medians from 540 raw samples. It compares month and year totals with daily events, recomputes both window fields and checks the reported totals for each project. It checks recorded data only. It does not run MySQL or call the API.

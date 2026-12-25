@@ -6,16 +6,21 @@ Start MySQL, FastAPI and Vite using the [setup guide](../README.md#run-labelforg
 
 Select the demo schema in MySQL Workbench. Open [demo_checks.sql](../database/demo_checks.sql), check the dataset number and run it. Verify both releases exist before interpreting the comparison. The queries leave application records unchanged.
 
-## Five-minute walkthrough
+## Twelve-minute walkthrough
 
 | Time | Presenter | Action and talking point |
 | --- | --- | --- |
-| 0:00–0:40 | Minh | Open **Compare versions**. Ask how two releases with 323 images each can differ. Point to images 2, 4 and 400. |
-| 0:40–1:30 | Tú | Show the [ERD](erd-and-relational-schema.md#1-entity-relationships). Trace one image through Assignment, Annotation, LabelRevision and VersionItem. Explain why the dataset ID belongs in the image key. |
-| 1:30–2:25 | Khánh | Open the annotator queue. Pick a label, move to another image, then return to show the draft. Show that the peer answer stays hidden. Switch to the reviewer view to show both votes. |
-| 2:25–3:25 | Thắng | Show the manager dashboard and the first SQL result. Explain how the 40 reference tasks account for the difference between 363 approved images and 323 released images. Point out the API role check and image lock. |
-| 3:25–4:30 | Minh | On a disposable copy, resolve an open ordinary dispute with a reason. Refresh the manager workspace, publish V3 and compare V2 with V3. Expect one additional row if no other work changed. |
-| 4:30–5:00 | Minh | Run the SQL again. Check zero references in V3. Download V1 again and compare its digest with the one recorded before the correction. |
+| 0:00–1:00 | Minh | Ask how two releases of 323 images differ. Identify image 2 (changed), 4 (removed) and 400 (added). Save V1 and its digest. |
+| 1:00–2:30 | Tú | Trace Image → Assignment → Annotation and LabelRevision → VersionItem on the ERD. Explain the composite key and how the image lock serializes concurrent votes. |
+| 2:30–4:00 | Khánh | In Labels create an unused rehearsal label, search for it, rename it, sort or filter, then delete it. Confirm 12 labels remain. Keep referenced labels unchanged. |
+| 4:00–5:20 | Thắng | In a separate admin session show Accounts, the last manager safeguard and the audit history. On a disposable copy create a spare account and deactivate it. Show the resulting event without displaying credentials. |
+| 5:20–6:50 | Khánh | Show the annotator draft and hidden peer vote. Switch to the reviewer session and open a non-reference dispute showing both votes. |
+| 6:50–8:15 | Minh | On a disposable copy resolve that dispute with a reason and publish V3. One additional eligible image gives 324 rows if nothing else changed. Re-export V1 and compare its SHA-256 below. |
+| 8:15–9:45 | Thắng | Show the saved pre-change dashboard and reference results. Explain 363 approvals minus 40 hidden tasks. Use the separate history fixture or saved chart for daily, monthly and yearly reporting. Each project has 1,800 first approvals. |
+| 9:45–11:00 | Tú | Show the integrated first-page plan and 1.705 to 0.335 ms medians. Explain the equality prefix, ordered suffix and the mixed joined-query results against no index. |
+| 11:00–12:00 | Minh | Compare V1 and V2 again. Explain the unchanged V1 bytes, simulated votes and how to reproduce both bundles. |
+
+Use Reviewed throughout the live demo. The report's Ordinary screenshots have 359 rows per release and no references. Never switch the running database to the history fixture mid-demo. Keep a saved chart ready. Use a fresh disposable instance for writes and run the live test before creating extra accounts.
 
 If using the original presentation database, leave it unchanged. Show the [recorded V3 result](report.md#results-on-fresh-databases) instead. If the photos are unavailable, use the color demo. In dataset 1, image 1 changes and image 3 is added.
 
