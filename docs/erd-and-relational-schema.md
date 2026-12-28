@@ -329,6 +329,23 @@ All non-key facts depend on a whole candidate key (2NF). Under these business de
 
 In the daily view, `(project_id, activity_date)` determines both counts. Computing them from the approval history avoids storing duplicate totals or copying `project_id` from Dataset into LabelRevision. The view and the queue index introduce no new base-table dependencies.
 
+### BCNF review
+
+BCNF requires every determinant of a nontrivial functional dependency to be a superkey, including dependencies whose right side is part of a candidate key. The analysis below uses the business dependencies above and treats a missing value as absence of a fact. It excludes generated index markers and dependencies that hold only in a subset of rows. A foreign key is an inclusion constraint across tables. It does not by itself create a dependency between two non-key columns in the referencing table.
+
+| Logical relations | Determinants to check | Conclusion under the stated dependencies |
+| --- | --- | --- |
+| AppUser, Label | AppUser has two candidate keys. Label has a global ID and an alternate project-scoped name. | Both determinants in each relation identify a whole row. An email identifies its account under the column collation. A name alone can recur in another project. |
+| Project, Dataset, AuditLog | Project ID, dataset ID and event ID respectively | Each determines its own row. Project names can recur and one actor can produce many audit events. A dataset stores no copy of the project name. |
+| ProjectMember, Image, ReferenceItem | Project and user, or dataset and image number | Neither component alone fixes the role, image or reference label. ReferenceItem contains no duplicate image metadata. |
+| Assignment, Annotation | Assignment ID | A slot can be reassigned. The live-slot rule applies only to current attempts. The vote table obtains the image and annotator through the assignment. |
+| ReviewCase, LabelRevision | Dataset and image plus the local case or revision number | One open case per image is conditional. A non-null scoped case identifies at most one revision. The nullable case number alone cannot identify a decision across datasets. |
+| DatasetVersion, VersionItem | Dataset and version, plus image number for an item | A release fixes its header. A released image fixes the selected revision and spelling. The same revision can be released after a rename. |
+
+Under this dependency set, all 14 logical relations satisfy BCNF. This is a design argument, not an inference from the sample rows. In the physical schema, cancellation time determines the generated live marker and resolution time determines the generated open marker. Neither timestamp is a superkey. Treating those expressions as independent stored business facts would invalidate the argument.
+
+**Worked example.** Suppose VersionItem also stored the image digest. Then `(dataset_id, image_no) → file_sha256` would hold across releases. The determinant omits the version and cannot identify the item. Keeping the digest in Image removes that dependency. A join on the Image primary key recovers exactly one digest per version item through its mandatory revision and image references. Conversely, joining to the current Label name would lose the historical spelling after a rename. The frozen text belongs on the item.
+
 ## 6. Acceptance cases for implementation
 
 | Exercise | Expected database result |

@@ -149,7 +149,7 @@ flowchart TD
 
 ## Database design
 
-The [relational schema](docs/erd-and-relational-schema.md) and [ERD](docs/erd/erd.svg) describe 14 tables, their keys, participation rules and 3NF analysis. The [MySQL DDL](database/schema.sql) also defines the `ImageWorkflow`, `PublishedDecision` and `DailyProjectApproval` views. Existing installations at `3a10cb1` need the [one-time upgrade](backend/README.md#upgrading-from-3a10cb1) before running setup.
+The [relational schema](docs/erd-and-relational-schema.md) and [ERD](docs/erd/erd.svg) describe 14 tables, their keys, participation rules and [BCNF analysis](docs/erd-and-relational-schema.md#bcnf-review). The [MySQL DDL](database/schema.sql) also defines the `ImageWorkflow`, `PublishedDecision` and `DailyProjectApproval` views. Existing installations at `3a10cb1` need the [one-time upgrade](backend/README.md#upgrading-from-3a10cb1) before running setup.
 
 ```mermaid
 erDiagram
@@ -226,6 +226,8 @@ The CSV header is `dataset_id,image_no,image_sha256,revision_no,label`. The seri
 
 ## Run the release tests
 
+[28 December verification](docs/verification/final-checks.md) · 52 Python and 18 web cases passed with zero skips on MySQL 8.0.46. The 80 concurrency trials belong to four cases. The live test used the color demo.
+
 The [release tests](tests/test_releases.py) use synthetic records and image checksums. You can run the entire suite without downloading traffic sign photos. For the optional demo dataset, see the [data notes](data/README.md).
 
 | Function in [backend/releases.py](backend/releases.py) | What the tests check |
@@ -237,9 +239,11 @@ The [release tests](tests/test_releases.py) use synthetic records and image chec
 
 See the [test plan and runner](docs/verification/test-plan.md) for the scope of each check. Run `python scripts/run_all_tests.py` for offline checks. After setting the test variables below and installing frontend dependencies, use `python scripts/run_all_tests.py --full` to include MySQL, HTTP and the production build.
 
+The [direct SQL suite](tests/test_ddl.py) isolates MySQL errors from application checks. To run it alone after setting the variables below, use `python -m unittest tests.test_ddl -v`. The full runner repeats each of four concurrency cases 20 times. Set `--race-rounds 50` for a longer run. Trials reuse the schema with a new dataset and two new connections each time.
+
 ### Full suite
 
-Install step 1 dependencies first. Use a disposable local MySQL instance. The [API tests](tests/test_api.py) create temporary users and grants, and both suites create temporary schemas. See [test privileges](backend/README.md). Keep these variables in a separate PowerShell window.
+Install step 1 dependencies first. Use a disposable local MySQL instance. The [API tests](tests/test_api.py) create temporary users and grants, and all three integration suites create temporary schemas. See [test privileges](backend/README.md). Keep these variables in a separate PowerShell window.
 
 ```powershell
 $env:LF_TEST_HOST = "127.0.0.1"

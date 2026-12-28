@@ -1,0 +1,69 @@
+LabelForge | 2026-12-28 | 133cc708b121585755209b668b9ddce069415db5
+https://github.com/Datumi07/DatabaseProject-LabelForge/actions/runs/52254821844/job/161594333540
+Selected output. Timestamps, color codes and dependency logs omitted.
+test_account_revocation_and_catalog_scope (test_api.ApiTests.test_account_revocation_and_catalog_scope) ... ok
+test_archived_publish_is_a_conflict (test_api.ApiTests.test_archived_publish_is_a_conflict) ... ok
+test_dispute_correction_and_frozen_csv (test_api.ApiTests.test_dispute_correction_and_frozen_csv) ... ok
+test_login_is_rate_limited (test_api.ApiTests.test_login_is_rate_limited) ... ok
+test_ownership_and_composite_keys (test_api.ApiTests.test_ownership_and_composite_keys) ... ok
+test_password_is_encrypted_and_disabled_account_cannot_sign_in (test_api.ApiTests.test_password_is_encrypted_and_disabled_account_cannot_sign_in) ... ok
+MySQL 8.0.46-0ubuntu0.24.04.5 publisher AppUser: allowed user_id,is_active | denied email=1143,password_hash=1143,password_iv=1143,is_admin=1143
+test_publisher_account_scope (test_api.ApiTests.test_publisher_account_scope) ... ok
+test_reference_and_replacement (test_api.ApiTests.test_reference_and_replacement) ... ok
+test_reviewer_cannot_reopen_own_annotation (test_api.ApiTests.test_reviewer_cannot_reopen_own_annotation) ... ok
+test_search_and_sort (test_api.ApiTests.test_search_and_sort) ... ok
+test_setup_encrypts_hashes_left_by_the_upgrade (test_api.ApiTests.test_setup_encrypts_hashes_left_by_the_upgrade) ... ok
+test_sole_manager_protection (test_api.ApiTests.test_sole_manager_protection) ... ok
+test_trends_and_audit_actor (test_api.ApiTests.test_trends_and_audit_actor) ... ok
+test_update_requires_state_and_label_names_are_safe (test_api.ApiTests.test_update_requires_state_and_label_names_are_safe) ... ok
+test_rejects_leading_cr_before_trim (test_api.LabelNameValidationTests.test_rejects_leading_cr_before_trim) ... ok
+test_rejects_leading_tab_before_trim (test_api.LabelNameValidationTests.test_rejects_leading_tab_before_trim) ... ok
+test_annotation_owner_project (test_ddl.ConstraintTests.test_annotation_owner_project) ... ok
+test_cancellation_after_vote (test_ddl.ConstraintTests.test_cancellation_after_vote) ... ok
+test_cancelled_assignment (test_ddl.ConstraintTests.test_cancelled_assignment) ... ok
+test_email_case_insensitive (test_ddl.ConstraintTests.test_email_case_insensitive) ... ok
+test_image_number (test_ddl.ConstraintTests.test_image_number) ... ok
+test_item_delete (test_ddl.ConstraintTests.test_item_delete) ... ok
+test_item_update (test_ddl.ConstraintTests.test_item_update) ... ok
+test_label_scope (test_ddl.ConstraintTests.test_label_scope) ... ok
+test_live_slots (test_ddl.ConstraintTests.test_live_slots) ... ok
+test_missing_project (test_ddl.ConstraintTests.test_missing_project) ... ok
+test_project_rate (test_ddl.ConstraintTests.test_project_rate) ... ok
+test_reseal (test_ddl.ConstraintTests.test_reseal) ... ok
+test_revision_from_other_image (test_ddl.ConstraintTests.test_revision_from_other_image) ... ok
+test_sealed_insert (test_ddl.ConstraintTests.test_sealed_insert) ... ok
+test_single_vote (test_ddl.ConstraintTests.test_single_vote) ... ok
+test_version_item_key (test_ddl.ConstraintTests.test_version_item_key) ... ok
+test_exact_bytes (test_releases.CsvTests.test_exact_bytes) ... ok
+test_atomic_publication (test_releases.DatabaseTests.test_atomic_publication) ... ok
+test_audit_and_catalog_rename (test_releases.DatabaseTests.test_audit_and_catalog_rename) ... ok
+test_binary_credentials_and_account_audit (test_releases.DatabaseTests.test_binary_credentials_and_account_audit) ... ok
+test_competing_review_decisions (test_releases.DatabaseTests.test_competing_review_decisions) ... ok
+test_competing_review_decisions: 20 trials attempted
+test_concurrent_publication (test_releases.DatabaseTests.test_concurrent_publication) ... ok
+test_concurrent_publication: 20 trials attempted
+test_cross_project_annotation (test_releases.DatabaseTests.test_cross_project_annotation) ... ok
+test_cross_project_approval (test_releases.DatabaseTests.test_cross_project_approval) ... ok
+test_cross_project_reference (test_releases.DatabaseTests.test_cross_project_reference) ... ok
+test_cross_project_review_rolls_back (test_releases.DatabaseTests.test_cross_project_review_rolls_back) ... ok
+test_daily_approvals_by_project_and_utc_day (test_releases.DatabaseTests.test_daily_approvals_by_project_and_utc_day) ... ok
+test_dispute_blocks_direct_automatic_approval (test_releases.DatabaseTests.test_dispute_blocks_direct_automatic_approval) ... ok
+test_forced_audit (test_releases.DatabaseTests.test_forced_audit) ... ok
+test_local_number_survives_deletion (test_releases.DatabaseTests.test_local_number_survives_deletion) ... ok
+test_publish_compare_and_reexport (test_releases.DatabaseTests.test_publish_compare_and_reexport) ... ok
+test_reassignment_and_dispute (test_releases.DatabaseTests.test_reassignment_and_dispute) ... ok
+test_review_queue_index (test_releases.DatabaseTests.test_review_queue_index) ... ok
+test_simultaneous_submissions (test_releases.DatabaseTests.test_simultaneous_submissions) ... ok
+test_simultaneous_submissions: 20 trials attempted
+test_submit_cancel_race (test_releases.DatabaseTests.test_submit_cancel_race) ... ok
+test_submit_cancel_race: 20 trials attempted
+test_workflow_roles_and_rollback (test_releases.DatabaseTests.test_workflow_roles_and_rollback) ... ok
+Ran 52 tests in 12.619s
+OK
+ℹ tests 18
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+✓ built in 2.43s
+Requested stages completed. See individual suites for skipped cases.

@@ -10,7 +10,7 @@ An image can have two matching submissions and still be wrong. LabelForge stores
 | --- | --- | --- |
 | Entity relationships | [Crow’s Foot ERD](erd-and-relational-schema.md#1-entity-relationships) | Participation, optional decisions and identifying relationships |
 | Relational model | [Table definitions](erd-and-relational-schema.md#2-relational-schemas) | Primary keys, foreign keys, unique constraints and local counters |
-| Normalization | [Functional dependencies and 3NF](erd-and-relational-schema.md#5-normalization-through-3nf) | Determinants and the distinction between current and historical values |
+| Normalization | [Functional dependencies and 3NF](erd-and-relational-schema.md#5-normalization-through-3nf) | [BCNF review](erd-and-relational-schema.md#bcnf-review), conditional keys and historical values |
 | Executable DDL | [MySQL schema](../database/schema.sql) | Tables, triggers, procedures, views and indexes |
 | Transaction boundaries | [Workflow calls](workflow.md) and [publisher](../backend/releases.py) | Who holds locks and who commits |
 
@@ -54,7 +54,7 @@ The unit of work is one image in one dataset. A vote is evidence from one assign
 | Manager → [publisher](../backend/releases.py) | Start one repeatable-read transaction, allocate a header, select eligible revisions, write items and seal the release. | A failed CSV conversion must roll back the header and all items. |
 | [Reporting](../backend/reporting.py) → views | Read current progress and historical events separately. Scope each result to the requested project. | Counting corrections as new work inflates throughput. An open correction can reduce current approvals without erasing past events. |
 
-Project roles belong to users within a project. MySQL service accounts belong to the backend. The workflow account executes the six public workflow procedures. The publisher needs only the account ID and active flag from AppUser. The [grant capture](verification/grants-integrated.txt) predates that restriction. Verify actual permissions before relying on the new policy.
+Project roles belong to users within a project. MySQL service accounts belong to the backend. The workflow account executes the six public workflow procedures. The publisher needs only the account ID and active flag from AppUser. The [grant capture](verification/grants-integrated.txt) predates that restriction. The [fresh publisher test](verification/final-checks.md#publisher-scope) confirms both allowed columns and four denials. Recheck older installations independently.
 
 ## How an image changes state
 
@@ -98,7 +98,7 @@ Each row identifies a representative check. The [test plan](verification/test-pl
 | FR03 | Distinct live assignments retain cancellation history. | D02 and `test_reassignment_and_dispute` check that a cancelled assignment cannot submit. |
 | FR04 | Assignment ownership and the Annotation key limit a user to one vote. | Run `test_ownership_and_composite_keys`. Inspect the annotator response for absence of the other vote. |
 | FR05 | The second submission routes the pair under one lock. | D01 checks a single revision. `test_forced_audit` sends matching votes to review. |
-| FR06 | The resolution trigger checks independence and the open case. | D03 checks competing decisions. The older integrated capture excludes D03. |
+| FR06 | The resolution trigger checks independence and the open case. | D03 checks competing decisions. The December 28 run includes 20 trials. |
 | FR07 | ReferenceItem stores the hidden answer. | Run `test_reference_and_replacement`. Check 40 references, 363 approvals and zero leaked rows in both Reviewed releases. |
 | FR08 | Reopening creates a case and resolution appends a revision. | A04 checks self-reopening. `test_dispute_correction_and_frozen_csv` checks history. |
 | FR09 | DatasetVersion and VersionItem freeze each release. | D04–D06 check numbering, rollback and re-export. Compare the three differences independently in SQL. |

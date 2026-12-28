@@ -180,4 +180,6 @@ Use a separate test account with `CREATE DATABASE`, `DROP`, `CREATE USER`, and `
 
 ### Existing publisher permissions
 
+Use distinct usernames for all three service accounts. Setup rejects duplicate usernames before changing those accounts. See the [December 28 publisher checks](../docs/verification/final-checks.md#publisher-scope) for fresh-account results.
+
 The [December 24 grant capture](../docs/verification/grants-integrated.txt) predates the column restriction. Fresh publisher accounts only need user_id and is_active on AppUser. MySQL grants accumulate. Provisioning alone does not remove old privileges. For existing installations review SHOW GRANTS for both host entries and all roles. On a dedicated local instance, replace any older table-wide AppUser SELECT grant with the two-column grant before testing publication. Keep the separate authentication account for credential handling.

@@ -11,7 +11,7 @@ FR02 & Project and label catalog & Search and sort respect project scope. A mana
 FR03 & Assignment history and slot indexes & A cancellation racing a vote has one winner. The earlier attempt remains visible (D02).\\
 FR04 & Assignment owner and annotation key & An unrelated user cannot submit. Each assignment accepts one vote.\\
 FR05 & Image lock and routing & Matching votes with sampling disabled yield one revision (D01). Forced audit opens a case.\\
-FR06 & Review resolution & Concurrent decisions leave one winning label and reason (D03, pending integrated run).\\
+FR06 & Review resolution & Concurrent decisions leave one winning label and reason (D03, 20 trials).\\
 FR07 & Reference exclusion & Reviewed has 363 approvals. Both exports contain 323 items and zero references.\\
 FR08 & Append-only decisions & Image 2 selects revision 2 in V2. V1 still selects revision 1.\\
 FR09 & Version seal and digest & A failed publication leaves no partial version. A later export reproduces V1 (D05, D06).\\
@@ -23,4 +23,6 @@ FR10 & DailyProjectApproval and API windows & Two projects and three granulariti
 \subsection{What the checks establish}
 The composite foreign key on a version item ties a revision to its dataset and image. A separate publisher query excludes reference images and unresolved cases. A valid foreign key alone cannot guarantee this selection. The release query in Section 9.1 checks the resulting rows independently.
 
-The published grant capture predates the narrower publisher permissions. Confirm the two allowed account columns on a fresh installation. A successful race test covers the observed execution order only. Repeated trials and explicit checks of the failing constraint would provide stronger evidence.
+The \href{\repo/blob/main/docs/verification/ci-133cc70.txt}{CI log} records 16 direct SQL tests, 16 API and validation tests, 20 release and workflow tests and 18 web tests. The four concurrency cases each ran 20 trials on separate connections. These trials cover observed schedules only.
+
+On a fresh publisher account, MySQL allowed \texttt{user\_id} and \texttt{is\_active}. It denied email, password hash, IV and administrator status individually with error 1143. Existing accounts may retain older grants.

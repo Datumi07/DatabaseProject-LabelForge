@@ -39,7 +39,7 @@ Use a fresh checkout on an isolated instance. Setup writes local configuration a
 & $py -m backend.setup_dev --database lfclass_reviewed_demo --image-root "$kit\reviewed" --activate-demo-logins
 ```
 
-Start the API and Vite using README step 3. Run the [full live checks](verification/test-plan.md) in a separate test shell before changing the data. Expect 35 Python cases and 18 web cases, with zero skips required for a complete run. The live check exercises HTTP through Vite. Use the [release checks](#verify-a-release) before making changes. To present Ordinary use its database name and image directory in a separate installation. Use the history screenshots for the three-year charts.
+Start the API and Vite using README step 3. Run the [full live checks](verification/test-plan.md) in a separate test shell before changing the data. Expect 52 Python cases and 18 web cases, with zero skips required for a complete run. The live check exercises HTTP through Vite. Use the [release checks](#verify-a-release) before making changes. To present Ordinary use its database name and image directory in a separate installation. Use the history screenshots for the three-year charts.
 
 ## Verify a release
 

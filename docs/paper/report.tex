@@ -152,6 +152,8 @@ Image 2 can appear in several datasets. A join on \id{image\_no} alone could the
 
 \textbf{Third normal form.} A revision stores a label ID. The current name belongs to Label. A released item keeps the wording exported at publication because that historical value can differ from today's name~\cite{schema}.
 
+\textbf{BCNF.} Under the stated dependencies, each nontrivial determinant in the 14 logical relations is a superkey. Live slots and open cases are conditional uniqueness rules. The \href{\repo/blob/main/docs/erd-and-relational-schema.md\#bcnf-review}{dependency analysis} excludes generated index markers.
+
 \section{Database Implementation}
 \subsection{Following one image through review}
 When two votes disagree, MySQL opens a ReviewCase. A reviewer records a reason and the procedure appends a LabelRevision. The foreign key includes the dataset, image and case numbers, so a revision cannot cite another image's dispute.
@@ -322,7 +324,7 @@ In both runs, image 2 changed, an open case excluded image 4 and a new approval 
 \shot{0.73}{09_version_comparison.png}{Ordinary. Image 2 changed after review, image 4 left the release and image 400 entered it. Both releases contain 359 images.}
 
 \subsection{Integration tests}
-At \texttt{9b87512}, 34 Python and 18 frontend tests passed~\cite{results,reviewed}. The live check fetched 400 PNGs through Vite. A later test covers competing review decisions. The \href{\repo/blob/44cc6b993756f845c2baec1f64d1f71cbf3c6deb/docs/test-plan.md}{current suite} contains 35 Python and 18 web tests. Our offline check passed 3 Python and 17 web tests. The other 33 require a running database or application.
+The original photo run at \texttt{9b87512} passed 34 Python and 18 frontend tests and fetched 400 PNGs through Vite~\cite{results,reviewed}. The \href{\repo/actions/runs/52254821844}{28 December run} at \texttt{133cc70} passed 52 Python and 18 web tests with zero skips on MySQL 8.0.46. It used the public color demo and built the production frontend. The runs cover different fixtures.
 
 \begin{center}\small
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll@{}}

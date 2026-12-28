@@ -22,6 +22,7 @@ A and D refer to functions in [test_api.py](../../tests/test_api.py) and [test_r
 | A04 | reviewer_cannot_reopen_own_annotation | HTTP 403 for reopening one's own work. |
 | A05 | archived_publish_is_a_conflict | Archived publication returns HTTP 409. |
 | A06 | trends_and_audit_actor | Trend counts and audit attribution match the fixture. |
+| A07 | publisher_account_scope | Read user ID and active status. Deny email, hash, IV and administrator flag. |
 | D01 | simultaneous_submissions | Two matching votes produce one revision. |
 | D02 | submit_cancel_race | Exactly one action succeeds. State matches the winner. |
 | D03 | competing_review_decisions | Two sessions of one reviewer choose different labels. Only the winning label and reason persist. |
@@ -29,7 +30,7 @@ A and D refer to functions in [test_api.py](../../tests/test_api.py) and [test_r
 | D05 | atomic_publication | A failed publication rolls back. |
 | D06 | publish_compare_and_reexport | Earlier CSV bytes remain stable after changes. |
 
-For D03 repeat with a fresh schema to observe different lock orderings. A deadlock or unexpected database error must fail the test. This case was added after the [recorded integrated run](final-checks.md) and is outside its 34-test total.
+D03 was added after the original photo run. See [repeated checks](#repeated-concurrency-checks) for the current protocol.
 
 ## Manual evidence for the demo
 
@@ -46,22 +47,28 @@ Run `python scripts/check_report.py` to print both published timing tables and v
 
 ## DDL verification
 
-Use [schema.sql](../../database/schema.sql) and [the database tests](../../tests/test_releases.py) together. For negative tests start with a valid control row, vary only the indicated field, then inspect both the failure and the remaining data. An unrelated SQL exception does not establish that the intended rule fired.
+[ConstraintTests](../../tests/test_ddl.py) sends statements directly to [MySQL](../../database/schema.sql). The shared [fixture](../../tests/mysql_fixture.py) creates a temporary schema per class and a new dataset per test. With the test administrator configured, run `python -m unittest tests.test_ddl -v` from the project root. Without LF_TEST_HOST, all 16 cases skip.
 
-| Operation | Expected enforcement | Evidence to inspect |
+| Cases | Target | Expected rejection |
 | --- | --- | --- |
-| Submit a label from another project | annotation_validate calls require_project_label | `test_cross_project_annotation` checks the active-label message. |
-| Submit a cancelled assignment | annotation_validate requires a live assignment | `test_reassignment_and_dispute` checks the live-assignment message. |
-| Supply an image number explicitly | allocate_image_no rejects a caller-selected number | `test_local_number_survives_deletion` checks the message and the next allocated ID. |
-| Insert into a sealed version | item_insert requires an unsealed header | D06 checks byte-identical re-export and the rejection. |
-| Delete a released item | versionitem_no_delete forbids deletion | D06 checks that deletion fails. |
-| Link a version item to a revision found only on another image | Composite foreign key rejects the tuple | Manual isolation check below. |
-| Insert a second item for one image in an unsealed release | VersionItem primary key rejects the duplicate | Manual isolation check below. |
+| 2 | Duplicate account email and project-scoped label with different capitalization | 1062, matching unique index |
+| 2 | Out-of-range audit rate and dataset with nonexistent project | 3819 on the project check and 1452 on the project foreign key |
+| 1 | Reuse a live slot or the same annotator in a second slot | Two 1062 failures followed by a valid second assignment |
+| 4 | Cross-project annotation, second vote, cancellation after voting and vote after cancellation | 1062 for the duplicate primary key and 1644 for each trigger rejection |
+| 1 | Explicit image number | 1644, then the next allocation still returns 2 |
+| 2 | Duplicate version item and a revision belonging only to another image | 1062 on the primary key and 1452 referencing LabelRevision |
+| 4 | Insert after sealing, update, delete and second seal | 1644 and the expected message. Original item or digest survives. |
 
-For the last two cases use a disposable schema and a transaction with an unsealed header. First insert a valid item. Retry the same key to isolate duplicate-key error 1062. For the foreign key case, choose a different image with no item in that version and a revision number that exists only on the first image. Expect error 1452 on the revision foreign key. Confirm that the first item is still the only item and roll back. A sealed header would exercise the trigger before either constraint. These two checks are proposed manual cases, outside the reported pass counts.
+The duplicate item and wrong-image tests use an **unsealed** version with one valid item. A sealed version would hit the insert trigger first and conceal the constraint being tested. The trigger cases check SQLSTATE 45000 and a specific message in addition to the error number.
 
-## Evidence and remaining work
+## Repeated concurrency checks
 
-- [Integrated checks](final-checks.md) record 34 Python and 18 web passes at 9b87512. [Earlier checks](integration.md) used different fixtures. Do not combine their totals.
+Run `python scripts/run_all_tests.py --full --race-rounds 20` with the database variables set. Add `--live .local/demo-accounts.md` after starting the API and Vite. For unittest discovery alone the default is one trial. Set LF_RACE_ROUNDS to override it. The full runner defaults to 20.
+
+Each trial creates a fresh dataset and synchronizes two independent connections at a barrier. D01 expects one approval. D02 permits either a successful vote or cancellation, with the corresponding workflow state. D03 checks the winning label and reason together. D04 requires version numbers 1 and 2. Deadlocks, timeouts and unrelated database errors fail the test. Four scenarios at 20 rounds produce 80 trials inside four test cases. This does not exhaust possible lock orderings.
+
+## Evidence
+
+- [Integrated checks](final-checks.md) separate the CI fixture and earlier photo runs. [Earlier checks](integration.md) used different fixtures.
 - [Design coverage](../design.md#from-requirements-to-acceptance-checks) maps FR01–FR10 to tests and manual checks. The [report](../paper/report.pdf) summarizes the same boundaries.
-- For the next live run record the commit, server version, fixture, command, passed, failed and skipped counts separately. Capture the effective publisher grants on a fresh instance and repeat D01–D04 with independent connections. Record attempts and unexpected errors separately from the number of distinct tests.
+- A07 checks publisher access on a fresh service account. An installation using a shared test account skips this case and cannot establish privilege separation. Review existing grants independently after an upgrade.
