@@ -7,3 +7,13 @@ __pycache__/
 .pytest_cache/
 .local/
 .ruff_cache/
+
+# Local LaTeX build products. Keep the public PDF.
+docs/paper/*.aux
+docs/paper/*.log
+docs/paper/*.out
+docs/paper/*.fls
+docs/paper/*.fdb_latexmk
+docs/paper/*.synctex.gz
+docs/paper/*.xdv
+docs/paper/*.toc

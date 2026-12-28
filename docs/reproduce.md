@@ -39,4 +39,39 @@ Use a fresh checkout on an isolated instance. Setup writes local configuration a
 & $py -m backend.setup_dev --database lfclass_reviewed_demo --image-root "$kit\reviewed" --activate-demo-logins
 ```
 
-Start the API and Vite using README step 3. Run the [full live checks](test-plan.md) in a separate test shell before changing the data. Expect 35 Python cases and 18 web cases, with zero skips required for a complete run. The live check exercises HTTP through Vite. Rehearse the [UI walkthrough](demo.md) separately. To present Ordinary use its database name and image directory in a separate installation. Use the history screenshots for the three-year charts.
+Start the API and Vite using README step 3. Run the [full live checks](verification/test-plan.md) in a separate test shell before changing the data. Expect 35 Python cases and 18 web cases, with zero skips required for a complete run. The live check exercises HTTP through Vite. Use the [release checks](#verify-a-release) before making changes. To present Ordinary use its database name and image directory in a separate installation. Use the history screenshots for the three-year charts.
+
+## Verify a release
+
+Start MySQL, FastAPI and Vite using the [setup guide](../README.md#run-labelforge-locally). Use the reviewed 400-image demo for the numbers below. Check that the manager sees two releases. Run the [live test](../frontend/README.md#live-integration-test) before editing any records. Open the manager, reviewer and annotator sessions in separate browser contexts. Keep credentials and private answer sheets off the projector.
+
+Select the demo schema in MySQL Workbench. Open [demo_checks.sql](../database/demo_checks.sql), check the dataset number and run it. Verify both releases exist before interpreting the comparison. The queries leave application records unchanged.
+
+### Results on fresh databases
+
+| Input | Approved | In review | In progress | Assigned | Vacant | V1 rows | V2 rows |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No reference answers | 359 | 11 | 10 | 10 | 10 | 359 | 359 |
+| 40 reference answers | 363 | 10 | 9 | 9 | 9 | 323 | 323 |
+
+In the second run, all 40 reference images had approvals. They counted toward work completed, but the publisher excluded them. The 363 approvals therefore produced 323 exported rows. No reference appeared in either release.
+
+| Image | V1 | V2 | Explanation |
+| --- | --- | --- | --- |
+| 2 | Automatic approval, revision 1 | Correction, revision 2 | A reviewer corrected an agreement. |
+| 4 | Included | Absent | A correction was still open. The image remained in the database. |
+| 400 | Absent | Included | Both votes arrived after V1. |
+
+After publishing V2, the seed script exported V1 again and compared the complete bytes with the original. The check passed on both bundles. The [SQL comparison](../database/demo_checks.sql) independently returned the same three changes. In a separate browser exercise on the reviewed database, an annotator submitted a vote on image 8 and a reviewer resolved image 6. The manager published V3 with 324 rows and zero references. V1 and V2 retained 323 rows each.
+
+On the public color fixture, dataset 1 changes image 1 and adds image 3. Use a disposable copy for writes. On Reviewed, save V1, publish the next version after a correction and download V1 again.
+
+### Check the downloaded CSV
+
+Save the first and second downloads as `v1-before.csv` and `v1-after.csv` in the same folder. From that folder run
+
+```powershell
+Get-FileHash .\v1-before.csv, .\v1-after.csv -Algorithm SHA256
+```
+
+Compare both hashes with the V1 digest in the second SQL result. Letter case in the hexadecimal display does not matter. Avoid opening and resaving the CSV in Excel before checking it.

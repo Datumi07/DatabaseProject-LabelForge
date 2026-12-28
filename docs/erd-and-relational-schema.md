@@ -4,7 +4,7 @@
 
 ## 1. Entity relationships
 
-Download the report diagram as [SVG](erd.svg) or [high-resolution PNG](erd.png). It shows all 14 tables and 23 foreign keys. Section 2 lists the attributes and composite keys.
+Download the report diagram as [SVG](erd/erd.svg) or [high-resolution PNG](erd/erd.png). It shows all 14 tables and 23 foreign keys. Section 2 lists the attributes and composite keys.
 
 Read each end of a line beside its entity. `||` means exactly one, `o|` (or `|o` on the left) means zero or one, and `o{` means zero or many. A minimum of one indicates mandatory participation. A solid line means the child's primary key includes the full parent key. A dashed line denotes a non-identifying relationship.
 

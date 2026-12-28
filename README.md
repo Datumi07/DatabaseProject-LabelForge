@@ -23,9 +23,9 @@ Use MySQL 8.0.30+ with InnoDB, Python 3.10+, Node 24 and pnpm 11. Start MySQL fi
 | Present the 400-image project | Follow step 1 below, then [import and activate the photo demo](backend/README.md#running-with-the-real-400-image-traffic-sign-demo) **instead of** step 2. Continue at step 3. |
 | Review the design | [Design document and task division](docs/design.md) · [ERD and keys](docs/erd-and-relational-schema.md) · [MySQL DDL](database/schema.sql) |
 | Prepare a design snapshot | Run `python tools/build_design.py .local/design.md` from the repository root with a fresh output name. Review the rendered Mermaid diagrams and key constraints before submission. |
-| Check data and query performance | [Team bundle checks](data/README.md#check-the-teams-400-image-demo) · [36 months of activity](data/README.md#reproduce-36-months-of-analytics) · [Review queue benchmark](benchmark/README.md) · [Integration checks](docs/integration.md) |
-| Rebuild the submitted figures | [Private kit and fresh schema instructions](docs/reproduce.md) · [Integrated checks](docs/final-checks.md) |
-| Reproduce the evaluation | [Project report](docs/report.md) · [Demo and Q&A](docs/demo.md) · [Tests](#run-the-release-tests) |
+| Check data and query performance | [Team bundle checks](data/README.md#check-the-teams-400-image-demo) · [36 months of activity](data/README.md#reproduce-36-months-of-analytics) · [Review queue benchmark](benchmark/README.md) · [Integration checks](docs/verification/integration.md) |
+| Rebuild the submitted figures | [Private kit and fresh schema instructions](docs/reproduce.md) · [Integrated checks](docs/verification/final-checks.md) |
+| Reproduce the evaluation | [Report PDF](docs/paper/report.pdf) · [LaTeX source](docs/paper/report.tex) · [Release checks](docs/reproduce.md#verify-a-release) · [Tests](#run-the-release-tests) |
 
 ### 1. Install dependencies
 
@@ -67,6 +67,27 @@ pnpm dev --host 127.0.0.1 --port 5174 --strictPort
 ```
 
 Open [LabelForge](http://127.0.0.1:5174) and use the manager email and password from `.local/demo-accounts.md`. Open **Compare versions** to see V1 and V2. For later sessions, start MySQL and repeat only step 3. See [API setup](backend/README.md) and [frontend tests](frontend/README.md) for troubleshooting.
+
+## Documentation map
+
+| Location | Purpose |
+| --- | --- |
+| [Design](docs/design.md) and [workflow](docs/workflow.md) | Requirements, actors, transaction ownership and procedure signatures |
+| [ERD](docs/erd/) and [schema notes](docs/erd-and-relational-schema.md) | Diagrams, keys, dependencies and business rules |
+| [Paper](docs/paper/) | Public report, LaTeX sources and figures |
+| [Verification](docs/verification/test-plan.md) | Test commands, historical runs and service grants |
+| [Reproduction](docs/reproduce.md) | Prepare the photo fixtures and compare release bytes |
+
+### Build the public report
+
+From the repository root, run the following with XeLaTeX, latexmk, Latin Modern and Nimbus Roman or TeX Gyre Termes installed.
+
+```sh
+cd docs/paper
+latexmk -xelatex -interaction=nonstopmode -halt-on-error report.tex
+```
+
+Keep the repository layout when building. The source reads [schema.sql](database/schema.sql) directly. Review the listing line ranges after DDL edits. The public edition omits student numbers, the private font bundle and selected photo screens. Its test results refer to the revisions cited in the paper.
 
 ## Functional and Non-Functional Requirements
 
@@ -128,7 +149,7 @@ flowchart TD
 
 ## Database design
 
-The [relational schema](docs/erd-and-relational-schema.md) and [ERD](docs/erd.svg) describe 14 tables, their keys, participation rules and 3NF analysis. The [MySQL DDL](database/schema.sql) also defines the `ImageWorkflow`, `PublishedDecision` and `DailyProjectApproval` views. Existing installations at `3a10cb1` need the [one-time upgrade](backend/README.md#upgrading-from-3a10cb1) before running setup.
+The [relational schema](docs/erd-and-relational-schema.md) and [ERD](docs/erd/erd.svg) describe 14 tables, their keys, participation rules and 3NF analysis. The [MySQL DDL](database/schema.sql) also defines the `ImageWorkflow`, `PublishedDecision` and `DailyProjectApproval` views. Existing installations at `3a10cb1` need the [one-time upgrade](backend/README.md#upgrading-from-3a10cb1) before running setup.
 
 ```mermaid
 erDiagram
@@ -214,7 +235,7 @@ The [release tests](tests/test_releases.py) use synthetic records and image chec
 | `export_version()` | Reproducing an earlier release after a correction and detecting a checksum mismatch |
 | `compare_versions()` | Added, removed and changed images, including decision sources and label renames |
 
-See the [test plan and runner](docs/test-plan.md) for the scope of each check. Run `python scripts/run_all_tests.py` for offline checks. After setting the test variables below and installing frontend dependencies, use `python scripts/run_all_tests.py --full` to include MySQL, HTTP and the production build.
+See the [test plan and runner](docs/verification/test-plan.md) for the scope of each check. Run `python scripts/run_all_tests.py` for offline checks. After setting the test variables below and installing frontend dependencies, use `python scripts/run_all_tests.py --full` to include MySQL, HTTP and the production build.
 
 ### Full suite
 
@@ -232,7 +253,7 @@ try {
 }
 ```
 
-Check the skipped count. Without `LF_TEST_HOST`, only the standalone CSV test runs. See [frontend tests](frontend/README.md) to exercise the running API through Vite.
+Check the skipped count. Without `LF_TEST_HOST`, Python discovery runs the CSV test and two input validation tests. See [frontend tests](frontend/README.md) to exercise the running API through Vite.
 
 ## Tech stack
 

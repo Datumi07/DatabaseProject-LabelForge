@@ -1,0 +1,441 @@
+% Run latexmk -xelatex report.tex from docs/paper in the repository.
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=2.5cm,footskip=1.55cm]{geometry}
+\usepackage{fontspec,tabularx,graphicx,booktabs,xcolor,titlesec,caption,amsmath}
+\usepackage{hyperref}
+\IfFontExistsTF{NimbusRoman-Regular.otf}{\setmainfont{NimbusRoman-Regular.otf}[BoldFont=NimbusRoman-Bold.otf,ItalicFont=NimbusRoman-Italic.otf,BoldItalicFont=NimbusRoman-BoldItalic.otf]}{\setmainfont{TeX Gyre Termes}}
+\graphicspath{{figures/}{../erd/}}
+\setmonofont[Scale=0.88,BoldFont=lmmonolt10-bold.otf]{Latin Modern Mono}
+\definecolor{navy}{HTML}{193D62}
+\hypersetup{colorlinks=true,urlcolor=navy,linkcolor=navy,citecolor=navy,
+ pdftitle={LabelForge - Final Project Report},pdfauthor={LabelForge Team, VinUniversity}}
+\titleformat{\section}{\color{navy}\fontsize{15}{18}\selectfont\bfseries}{\thesection}{0.75em}{}[{\vspace{1pt}\titlerule[1.2pt]}]
+\titleformat{\subsection}{\color{navy}\fontsize{13}{15.5}\selectfont\bfseries}{\thesubsection}{0.65em}{}
+\titleformat{\subsubsection}{\color{navy}\normalsize\bfseries}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{9pt}{6pt}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+\titlespacing*{\subsubsection}{0pt}{5pt}{2pt}
+\captionsetup{hypcap=false,font=small,labelfont=bf,skip=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.17}
+\setlength{\emergencystretch}{2em}
+\raggedbottom
+\newcommand{\repo}{https://github.com/Datumi07/DatabaseProject-LabelForge}
+\newcommand{\src}[2]{\href{\repo/blob/9b875124e17ce895b93dd686d571163e173f18eb/#1}{#2}}
+\newcommand{\id}[1]{{\small\texttt{#1}}}
+\newcommand{\shot}[3]{\par\begingroup\centering\includegraphics[width=#1\linewidth]{#2}\par\captionof{figure}{#3}\par\endgroup}
+\newcommand{\tabcap}[1]{\par\captionof{table}{#1}\par}
+\usepackage{listings}
+\definecolor{sqlKeyword}{HTML}{124DC1}
+\definecolor{sqlFunction}{HTML}{7926A0}
+\definecolor{sqlTable}{HTML}{006B63}
+\definecolor{sqlValue}{HTML}{AE410B}
+\definecolor{sqlInk}{HTML}{23344C}
+\lstdefinelanguage{LabelForgeSQL}{
+  sensitive=true,
+  alsoletter={_},
+  keywords={SELECT,FROM,WHERE,JOIN,LEFT,USING,ORDER,BY,AS,ON,AND,IS,NOT,NULL,GROUP,OVER,PARTITION},
+  morekeywords=[2]{SUM,LAG,COUNT},
+  morekeywords=[3]{Project,ProjectMember,DatasetVersion,VersionItem,ReferenceItem}
+}
+\lstdefinestyle{query}{
+  language=LabelForgeSQL,
+  basicstyle=\ttfamily\fontsize{10.5}{12}\selectfont\color{sqlInk},
+  keywordstyle=\bfseries\color{sqlKeyword},
+  keywordstyle=[2]\bfseries\color{sqlFunction},
+  keywordstyle=[3]\color{sqlTable},
+  literate={1}{{{\color{sqlValue}1}}}1 {\%s}{{{\color{sqlValue}\%s}}}2,
+  columns=fullflexible,keepspaces=true,showstringspaces=false,
+  aboveskip=2pt,belowskip=2pt,breaklines=true
+}
+\newsavebox{\sqlbox}
+\lstdefinestyle{ddl}{
+  style=query, basicstyle=\ttfamily\fontsize{9.4}{11.45}\selectfont\color{sqlInk},
+  morekeywords={CREATE,TABLE,VIEW,FOREIGN,KEY,PRIMARY,UNIQUE,REFERENCES,DEFAULT,CHECK,INDEX,IN,GENERATED,ALWAYS,VIRTUAL,UNSIGNED,IF,EXISTS,WHEN,THEN,ELSE,END,CASE,OR,FOR,UPDATE,INTO,START,TRANSACTION,ROLLBACK,RESIGNAL,DECLARE,EXIT,HANDLER,BEGIN},
+  breakindent=1em,breakatwhitespace=true,aboveskip=5pt,belowskip=5pt}
+\begin{document}
+\special{pdf:minorversion 7}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+\vspace*{1.55cm}
+\includegraphics[width=4.25cm]{logo.png}\par
+\vspace{1.5cm}
+{\fontsize{24}{28}\selectfont\color{navy}\bfseries Final Project Report\par}
+\vspace{0.82cm}
+{\fontsize{15}{20}\selectfont\bfseries College of Engineering and Computer Science\\
+COMP3030 Databases and Database Systems\\
+December 2026\par}
+\vspace{1.6cm}
+{\large\textbf{Instructor:} Le Duy Dung\par}
+\vspace{0.48cm}
+{\fontsize{15}{19}\selectfont\textbf{Project Title:} LabelForge: Collaborative Image Annotation,\\
+Quality Control and Dataset Versioning\par}
+\vspace{0.25cm}
+\textbf{GitHub Repository:} \href{\repo}{github.com/Datumi07/DatabaseProject-LabelForge}\par
+\vspace{1.5cm}
+{\large\bfseries Team Members (public edition)\par}
+\begin{tabular}{@{}l@{}}
+Dang Tuan Minh (Leader)\\
+Nguyen Quy Tu\\
+Nguyen Dinh Nam Khanh\\
+Ngo Van Thang
+\end{tabular}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\section{Introduction}
+A training set can change even when its size stays the same. In the demo without verified references, two releases each contain 359 images, but one label changes, one image leaves the release and another enters it. LabelForge preserves the evidence behind these differences so that a team can reproduce an earlier training set after correcting a mistake.
+
+\section{Requirements Analysis}
+\textbf{Functional requirements.} A manager maintains projects, datasets and label catalogs, uploads images and assigns two independent annotators. Reviewers resolve conflicts and audit selected agreements. Administrators manage accounts and project membership. A manager can compare releases, download a CSV and inspect quality metrics~\cite{design}.
+
+\textbf{Non-functional requirements.} Concurrent submissions must produce one outcome. A participant must never see a peer's answer during labeling. Each published version must remain reproducible. Queue performance is evaluated with identical ordered results.
+
+\section{Database Design}
+The MySQL implementation defines 14 tables, three views, ten procedures and 31 triggers~\cite{schema}.
+\begin{center}\small
+\begin{tabular}{@{}p{3.1cm}p{6.2cm}p{5.65cm}@{}}
+\toprule
+\textbf{Function} & \textbf{Tables} & \textbf{Integrity rule}\\
+\midrule
+Access and catalog & AppUser, Project, ProjectMember, Dataset, Label, Image & Each user has one role per project. Image numbers are local to a dataset.\\
+Labeling & Assignment, Annotation, ReferenceItem & Each assignment accepts one vote. Verified answers remain separate from votes.\\
+Review & ReviewCase, LabelRevision & A correction adds a decision and preserves earlier approvals.\\
+Publication & DatasetVersion, VersionItem, AuditLog & Each released item identifies its exact revision and stores the exported label text.\\
+\bottomrule
+\end{tabular}
+\tabcap{How the database separates submissions, decisions and published records.}
+\end{center}
+
+
+\textbf{Business rules.} Two different annotators label each image independently. A reviewer cannot decide a case involving their own vote. A release excludes hidden reference images and images with an open review, even if they have an earlier approval.
+\subsection{Key entity relationships}
+\begingroup\centering\small\color{navy}
+\setlength{\unitlength}{1pt}
+\linethickness{0.65pt}
+% Each end is drawn separately. The gap inside the circle denotes optionality.
+\newcommand{\cfbar}[1]{\put(#1,-4){\line(0,1){8}}}
+\newcommand{\cfone}{\cfbar{4}\cfbar{8}}
+\newcommand{\cfmany}{\put(25,0){\circle{5}}\put(27.5,0){\line(1,0){10.5}}\qbezier(30,0)(34,2)(38,4)\qbezier(30,0)(34,-2)(38,-4)}
+\newcommand{\cfparent}{\cfone\put(0,0){\line(1,0){22.5}}}
+\newcommand{\cfoptional}{\put(25,0){\circle{5}}\put(27.5,0){\line(1,0){10.5}}\cfbar{34}}
+\begin{picture}(434,70)
+\put(0,47){\framebox(80,21){Dataset}}
+\put(118,47){\framebox(80,21){Image}}
+\put(236,47){\framebox(80,21){Assignment}}
+\put(354,47){\framebox(80,21){Annotation}}
+\put(0,1){\framebox(80,21){DatasetVersion}}
+\put(118,1){\framebox(80,21){VersionItem}}
+\put(236,1){\framebox(80,21){LabelRevision}}
+\put(354,1){\framebox(80,21){ReviewCase}}
+\put(80,57.5){\cfparent\cfmany}
+\put(198,57.5){\cfparent\cfmany}
+\put(316,57.5){\cfparent\cfoptional}
+\put(80,11.5){\cfparent\cfmany}
+\put(198,11.5){\put(0,0){\line(1,0){10.5}}\qbezier(0,4)(4,2)(8,0)\qbezier(0,-4)(4,-2)(8,0)\put(13,0){\circle{5}}\put(15.5,0){\line(1,0){22.5}}\cfbar{30}\cfbar{34}}
+\put(316,11.5){\cfbar{4}\put(0,0){\line(1,0){10.5}}\put(13,0){\circle{5}}\put(15.5,0){\line(1,0){7}}\cfoptional}
+\put(40,47){\line(0,-1){11.5}}\put(36,44){\line(1,0){8}}\put(36,41){\line(1,0){8}}
+\put(40,33){\circle{5}}\put(40,30.5){\line(0,-1){8.5}}
+\qbezier(40,30)(42,26)(44,22)
+\qbezier(40,30)(38,26)(36,22)
+\end{picture}\par\endgroup
+{\small Crow's Foot notation uses a circle for zero, a bar for one and a fork for many. Appendix~\ref{app:erd} shows all 14 tables and their keys.}
+\newpage
+\subsection{Keys and normalization}
+Image 2 can appear in several datasets. A join on \id{image\_no} alone could therefore attach another dataset's review to the image. We use \id{(dataset\_id, image\_no)} throughout the review and release history.
+
+\textbf{First normal form.} Each assignment has a separate row, and each submitted vote occupies one Annotation row. Reassigning a task preserves the cancelled attempt.
+
+\textbf{Second normal form.} A user's role depends on both the user and the project. ProjectMember stores that role, while AppUser stores the email once, regardless of how many projects the user joins.
+
+\textbf{Third normal form.} A revision stores a label ID. The current name belongs to Label. A released item keeps the wording exported at publication because that historical value can differ from today's name~\cite{schema}.
+
+\section{Database Implementation}
+\subsection{Following one image through review}
+When two votes disagree, MySQL opens a ReviewCase. A reviewer records a reason and the procedure appends a LabelRevision. The foreign key includes the dataset, image and case numbers, so a revision cannot cite another image's dispute.
+
+Image 2 illustrates why we keep the original decision. Once the reviewer corrects it, V2 can select the new revision while V1 still points to the first one. The following definition shows how MySQL records that choice~\cite{schema}.
+\lstinputlisting[style=ddl,firstline=146,lastline=155,frame=single,rulecolor=\color{navy},framesep=4pt,xleftmargin=5pt,xrightmargin=5pt]{../../database/schema.sql}
+The primary key allows only one row per image in a release. Adding \id{revision\_no} to that key would allow two revisions of the same image in V1. The second foreign key checks that the chosen revision actually belongs to the image. Appendix~\ref{app:ddl} lists all table and view definitions.
+
+\textbf{Re-exporting V1.} The publisher reads the selected revisions from a consistent snapshot and stores a digest of the CSV when it seals the version. On a later download, the exporter checks the regenerated bytes against that digest. This catches changes that a row count alone would miss~\cite{releasecode}.
+\newpage
+\subsection{Two submissions at the same time}
+Suppose both annotators submit the same label at once. Each call to \id{sp\_submit\_annotation} locks the same Image row before it counts the votes~\cite{schema}.
+\lstinputlisting[style=ddl,firstline=606,lastline=613]{../../database/schema.sql}
+The second call waits for the first to finish. It then sees both votes and can approve the image or send it for an audit. A failed call rolls back its vote and audit entry together. The \id{review\_resolve} trigger checks the original votes before accepting a decision. This still protects the image if an annotator later becomes a reviewer.
+\lstinputlisting[style=ddl,firstline=248,lastline=252]{../../database/schema.sql}
+
+\section{Security Configuration}
+FastAPI checks project roles and protects the last active manager. MySQL stores Argon2id hashes encrypted with AES-256-CBC and a fresh IV per hash. The application holds the key outside MySQL~\cite{access}.
+
+
+\subsection{Access controls and SQL parameters}
+The API binds the signed-in user's ID through a server-side prepared cursor~\cite{catalog}.
+
+\begingroup
+\setlength{\fboxsep}{7pt}\setlength{\fboxrule}{0.65pt}
+\begin{lrbox}{\sqlbox}
+\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+\fontsize{10.5}{12}\selectfont
+\begin{lstlisting}[style=query]
+SELECT p.project_id, p.name, p.audit_rate, p.status, m.project_role
+FROM Project p JOIN ProjectMember m USING (project_id)
+WHERE m.user_id = %s ORDER BY project_id
+\end{lstlisting}
+\end{minipage}
+\end{lrbox}
+\noindent\fcolorbox{navy}{navy!3}{\usebox{\sqlbox}}\par
+\endgroup
+
+The browser keeps the token in memory and rejects unexpected annotation fields.
+
+\subsection{Database privileges}
+The API uses three service accounts and a read-only reporting role. Table entries describe the recorded grants~\cite{grants}. The \href{\repo/blob/44cc6b993756f845c2baec1f64d1f71cbf3c6deb/backend/setup_dev.py}{updated setup} limits a fresh publisher's access to AppUser to the user ID and active flag. Existing grants require a separate review.
+\begin{center}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll@{}}
+\toprule
+\textbf{Account or role} & \textbf{Example of an enforced boundary}\\
+\midrule
+\texttt{lf\_db} & Can update only the active flag on AppUser.\\
+\texttt{lf\_workflow\_api} & Executes six procedures without direct table writes.\\
+\texttt{lf\_publisher} & Can insert version items but cannot update them.\\
+\texttt{lf\_readonly} & Can read trends but has no grant on AppUser or ReferenceItem.\\
+\bottomrule
+\end{tabular*}
+\end{center}
+\newpage
+\section{Web Application}
+The manager selects a dataset and filters the label catalog. Appendix~\ref{app:ui} describes the manager and administrator views.
+\shot{0.82}{03_search_sorting.png}{Four matching labels sorted by name.}
+\subsection{Independent annotation}
+An annotator can select a label by keyboard and return to a draft before submitting. The client sends only the assignment and label IDs.
+
+\subsection{Review and correction}
+The reviewer sees both votes, checks the sign and records a decision with a reason. A reviewer cannot reopen an image they previously labeled.
+
+\newpage
+\section{Analytics and Reporting}
+\subsection{Agreement and reference accuracy}
+We used the same 400 Vietnam Traffic Sign photos in two runs~\cite{data,integration}. In Ordinary, 314 of 370 completed pairs agreed (84.9\%). Agreement alone cannot tell whether both people made the same mistake.
+
+In Reviewed, we reserved 40 of those photos as hidden checks. The verified answers in \texttt{ReferenceItem} were unavailable to annotators. Among ordinary pairs, 282 of 333 agreed (84.7\%). The simulated annotators each matched all 40 answers~\cite{reviewed}.
+\shot{0.81}{07_analytics_noref.png}{Ordinary. The two votes matched on 314 pairs. Without verified answers, the dashboard leaves reference accuracy unavailable.}
+\vfill
+\shot{0.81}{07_analytics.png}{Reviewed. Both simulated annotators scored 40/40 on the hidden tasks. These scripted votes test the scoring logic.}
+\newpage
+\subsection{Approval history}
+The API groups approvals by day, month or year. We checked each period with SQL~\cite{history}.
+
+\begingroup
+\setlength{\fboxsep}{7pt}\setlength{\fboxrule}{0.65pt}
+\begin{lrbox}{\sqlbox}
+\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+\fontsize{10.5}{12}\selectfont
+\begin{lstlisting}[style=query]
+SUM(initial_count) OVER (
+  PARTITION BY project_id ORDER BY period_key
+) AS cumulative_approvals,
+LAG(initial_count) OVER (
+  PARTITION BY project_id ORDER BY period_key
+) AS previous_approvals
+\end{lstlisting}
+\end{minipage}
+\end{lrbox}
+\noindent\fcolorbox{navy}{navy!3}{\usebox{\sqlbox}}\par
+\endgroup
+
+Only first approvals increase the cumulative count. In Ordinary, reopening image 4 left 359 approved images after 360 first approvals.
+
+For the history test, we reused the Reviewed photos in five datasets per project. Excluding 400 reference records left 3,600 first approvals. Each had an 8\% chance of a simulated correction. Seed 3030 produced 150 corrections in Project 1 and 141 in Project 2, or 291 across 1,271 active project-days~\cite{reviewed}.
+\shot{0.72}{08_approval_trends.png}{Ordinary on 24 December 2026. The open correction reduces the current approved count by one. The first approval stays in the daily total.}
+\vfill
+\shot{0.72}{08_history.png}{Monthly activity from January 2024 through December 2026. In this simulated project, 200 of the 2,000 approved records are reference tasks, leaving 1,800 first approvals in the chart.}
+\newpage
+\section{Performance Optimization}
+\subsection{Review queue benchmark}
+The team loaded 150,000 disputes into 30 datasets on MySQL 8.4.13. Each dataset contained 5,000 cases, of which 500 remained open. We compared the same three queries across three index configurations. Each query ran five warmups and 30 timed repetitions. All ordered result hashes matched~\cite{bench}.
+
+\begin{center}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+\textbf{Query} & \textbf{Run} & \textbf{No queue index} & \textbf{Original} & \textbf{Dataset first}\\
+\midrule
+Open queue (500) & 1 & 2.662 & 2.459 & 1.163\\
+ & 2 & 2.189 & 2.276 & 0.998\\
+First 50 & 1 & 1.869 & 1.858 & 0.355\\
+ & 2 & 1.484 & 1.705 & 0.335\\
+Joined listing (500) & 1 & 12.098 & 47.486 & 14.476\\
+ & 2 & 9.920 & 40.741 & 8.091\\
+\bottomrule
+\end{tabular*}
+\tabcap{Median milliseconds including local fetch. Run 2 used the integrated schema~\cite{rerun}.}
+\end{center}
+\subsection{Reading the execution plans}
+The original plan examined 5,000 rows and sorted open cases. The new index starts with dataset and open status, then orders by time, image and case number. MySQL read just 50 entries for the first page. In run 2 the median fell from 1.705 to 0.335 ms, about a fivefold speedup.
+
+The joined listing beat the original index twice. Against the baseline it was slower in run 1 and faster in run 2. We cannot isolate the cause of this reversal. These timings exclude the API and browser.
+
+MySQL 8.4.13 rejected our partitioned InnoDB test table with a foreign key (error 1506). We kept the foreign keys and used the composite index~\cite{reviewed}.
+\section{Testing and Validation}
+\subsection{Release integrity}
+For each 400-image bundle with 12 classes, we counted exported rows and checked whether any hidden references entered a sealed release~\cite{results}.
+
+\begingroup
+\setlength{\fboxsep}{7pt}\setlength{\fboxrule}{0.65pt}
+\begin{lrbox}{\sqlbox}
+\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+\fontsize{10.5}{12}\selectfont
+\begin{lstlisting}[style=query]
+SELECT v.version_no, COUNT(i.image_no) AS exported,
+       COUNT(r.image_no) AS leaked_references
+FROM DatasetVersion v
+LEFT JOIN VersionItem i USING (dataset_id, version_no)
+LEFT JOIN ReferenceItem r
+  ON r.dataset_id = i.dataset_id AND r.image_no = i.image_no
+WHERE v.dataset_id = 1 AND v.published_at IS NOT NULL
+GROUP BY v.dataset_id, v.version_no ORDER BY v.version_no;
+\end{lstlisting}
+\end{minipage}
+\end{lrbox}
+\noindent\fcolorbox{navy}{navy!3}{\usebox{\sqlbox}}\par
+\endgroup
+
+The left joins keep empty releases visible. Counting a non-null reference key detects any hidden answer that entered a release.
+\newpage
+\begin{center}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+\textbf{Bundle} & \textbf{Approved} & \textbf{V1 rows} & \textbf{V2 rows} & \textbf{References exported}\\
+\midrule
+No verified references & 359 & 359 & 359 & 0\\
+40 verified references & 363 & 323 & 323 & 0\\
+\bottomrule
+\end{tabular*}
+\tabcap{Approval and release counts. The reviewed run includes 40 hidden tasks with known answers for measuring annotator accuracy. Its CSV exports exclude all 40~\cite{reviewed}.}
+\end{center}
+In both runs, image 2 changed, an open case excluded image 4 and a new approval added image 400. After publishing V2, the V1 export remained byte-for-byte identical.
+
+
+\shot{0.73}{09_version_comparison.png}{Ordinary. Image 2 changed after review, image 4 left the release and image 400 entered it. Both releases contain 359 images.}
+
+\subsection{Integration tests}
+At \texttt{9b87512}, 34 Python and 18 frontend tests passed~\cite{results,reviewed}. The live check fetched 400 PNGs through Vite. A later test covers competing review decisions. The \href{\repo/blob/44cc6b993756f845c2baec1f64d1f71cbf3c6deb/docs/test-plan.md}{current suite} contains 35 Python and 18 web tests. Our offline check passed 3 Python and 17 web tests. The other 33 require a running database or application.
+
+\begin{center}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll@{}}
+\toprule
+\textbf{Test scenario} & \textbf{Expected outcome in the integrated suite}\\
+\midrule
+Simultaneous matching votes & Exactly one approved revision.\\
+Reviewer reopens own work & HTTP 403.\\
+Publish an archived dataset & HTTP 409.\\
+Repeated failed logins & Five HTTP 401 responses followed by HTTP 429.\\
+Publication fails mid-transaction & No partial release remains.\\
+\bottomrule
+\end{tabular*}
+\tabcap{Selected checks from the recorded run~\cite{results,reviewed}.}
+\end{center}
+\newpage
+\input{verification}
+\newpage
+\section{Peer Feedback and Limitations}
+Peer review raised concerns about unfinished assignments, image numbers reused across datasets and release comparisons~\cite{design}. Reassignment retains the cancelled row. Composite keys bind each decision to its own dataset. The comparison displays old and new labels and revisions.
+
+The photo demo records a single day of scripted activity. We used a separate three-year simulation to check time aggregation. Neither experiment estimates the accuracy of human annotators.
+\subsection{Reproducing the results}
+The public quick start uses color samples. Our \href{\repo/blob/44cc6b993756f845c2baec1f64d1f71cbf3c6deb/docs/reproduce.md}{reproduction guide} explains how to check the private teaching kit and load Ordinary and Reviewed into fresh schemas. Run the release checks before editing either demo. The history simulation uses Reviewed with seed 3030~\cite{integration,history}. We verified all six saved time series and recalculated the 18 benchmark medians from 540 measurements. The benchmark runs without photos.
+\subsection{Team contributions}
+\begin{center}\small
+\begin{tabular}{@{}p{4.9cm}p{10.4cm}@{}}
+\toprule
+\textbf{Team member} & \textbf{Primary responsibilities}\\
+\midrule
+Dang Tuan Minh & Team coordination, sample data, integration checks, benchmark and report preparation.\\
+Nguyen Quy Tu & ERD, normalization, MySQL schema and release integrity.\\
+Ngo Van Thang & FastAPI, authentication, service accounts and access checks.\\
+Nguyen Dinh Nam Khanh & React workflows, analytics, version comparison and report draft.\\
+\bottomrule
+\end{tabular}
+\end{center}
+\section{Conclusion}
+Both releases have the same size, yet three items differ. Revision history explains the changes and preserves the original CSV. A future evaluation could measure accuracy using independently verified labels.
+
+\begingroup
+\fontsize{10.5}{12.1}\selectfont
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt}\setlength{\parsep}{0pt}\setlength{\parskip}{0pt}
+\bibitem{schema} LabelForge team. \src{docs/erd-and-relational-schema.md}{\textit{Relational design and normalization}} and \src{database/schema.sql}{\textit{MySQL schema}}. 2026.
+\bibitem{access} LabelForge team. \src{backend/setup_dev.py}{\textit{Service account grants}}, \src{backend/crypto.py}{\textit{hash encryption}}, \src{backend/db.py}{\textit{prepared cursors}} and \src{frontend/README.md}{\textit{Role-based workflows}}. 2026.
+\bibitem{data} thanhhiepvos. \href{https://huggingface.co/datasets/thanhhiepvos/vietnam_traffic_sign/tree/d869116a5f89e9ba2aa36b1c0582a39c310e3d0c/archive}{\textit{Vietnam Traffic Sign}}. Hugging Face. \href{https://creativecommons.org/licenses/by-sa/3.0/}{CC BY-SA 3.0}.
+\bibitem{results} LabelForge team. \src{database/demo_checks.sql}{\textit{Release checks}}, \src{tests/test_api.py}{\textit{backend tests}}, \src{tests/test_releases.py}{\textit{database tests}}, \src{frontend/tests/api.test.ts}{\textit{frontend tests}}, \src{frontend/tests/lists.test.ts}{\textit{query parameter tests}} and \src{README.md}{\textit{setup guide}}. GitHub, revision \texttt{9b87512}, 2026.
+\bibitem{design} LabelForge team. \src{docs/design.md}{\textit{Requirements, acceptance checks and peer feedback}}.
+\bibitem{catalog} LabelForge team. \src{backend/catalog.py}{\textit{Project membership and account access}}.
+\bibitem{history} LabelForge team. \src{data/seed_analytics.py}{\textit{Approval history generator and SQL window checks}}.
+\bibitem{integration} LabelForge team. \src{docs/integration.md}{\textit{Two-bundle integration checks}}.
+\bibitem{reviewed} LabelForge team. \href{\repo/blob/783b2f465f097b2d6d1ff793f5c2f001d813af82/docs/final-checks.md}{\textit{Reviewed demo and history checks}}.
+\bibitem{bench} LabelForge team. \src{benchmark/README.md}{\textit{Review queue benchmark}}, \src{benchmark/results/summary.csv}{\textit{measurements}} and \src{benchmark/results/plans.txt}{\textit{execution plans}}.
+\bibitem{grants} LabelForge team. \href{\repo/blob/783b2f465f097b2d6d1ff793f5c2f001d813af82/docs/grants-integrated.txt}{\textit{MySQL grants for the reviewed schema}}.
+\bibitem{rerun} LabelForge team. \href{\repo/tree/783b2f465f097b2d6d1ff793f5c2f001d813af82/benchmark/final}{\textit{Integrated benchmark, measurements and execution plans}}.
+\bibitem{releasecode} LabelForge team. \src{backend/releases.py}{\textit{Publication, CSV serialization and export verification}}.
+\end{thebibliography}
+\endgroup
+\clearpage
+\appendix
+\section{Entity-relationship diagram}\label{app:erd}
+The diagram shows all 14 tables. Follow an image from Image through Assignment and Annotation to see the original votes. Follow DatasetVersion through VersionItem and LabelRevision to recover the decision used in a release~\cite{schema}.
+\begin{center}
+\includegraphics[width=\linewidth]{erd.pdf}
+\end{center}
+{\small\textbf{Reading the keys.} PK marks a primary key and FK a foreign key. A question mark denotes a nullable column. The \src{docs/erd.svg}{full-size diagram} is also available separately.}
+\subsection*{How the model handles exceptions}
+\textbf{Reassignment.} A live assignment has a marker of 1. Cancellation sets the generated marker to NULL. Two unique indexes then let a replacement take the same slot while preventing a single annotator from occupying both live slots.
+
+\textbf{Automatic approval.} An automatic decision has no review case. LabelRevision therefore keeps a separate foreign key to Image, even though the optional case key also contains the image number.
+\clearpage
+\section{Table and view definitions}\label{app:ddl}
+These excerpts come from the same \src{database/schema.sql}{MySQL script} used for the integrated checks. Run the complete script in a fresh database to include the procedures, triggers and session settings.
+\subsection{Users, membership and project catalog}
+\lstinputlisting[style=ddl,firstline=5,lastline=47]{../../database/schema.sql}
+\clearpage
+\subsection{Images, assignments and verified answers}
+Each image number is local to a dataset. The assignment ID distinguishes attempts, including cancelled assignments. A verified answer is stored separately from both annotators' votes.
+\lstinputlisting[style=ddl,firstline=49,lastline=98]{../../database/schema.sql}
+\clearpage
+\subsection{Review cases, decisions and releases}
+Each resolved case can support at most one revision. A release selects one revision per image.
+\lstinputlisting[style=ddl,basicstyle=\ttfamily\fontsize{9}{10.45}\selectfont\color{sqlInk},firstline=100,lastline=155]{../../database/schema.sql}
+\clearpage
+\subsection{Audit records}
+\lstinputlisting[style=ddl,firstline=157,lastline=166]{../../database/schema.sql}
+\subsection{Reporting views}
+The first view separates new approvals from corrections. The second retrieves the exact decisions in sealed versions. The last gives an open case priority over an earlier approval.
+\lstinputlisting[style=ddl,firstline=430,lastline=451]{../../database/schema.sql}
+\lstinputlisting[style=ddl,firstline=696]{../../database/schema.sql}
+\clearpage
+\section{Manager and administrator views}\label{app:ui}
+\subsection{From the dashboard to an assignment}
+In Ordinary, the manager sees 359 approvals out of 400 images. Eleven await review. Another ten have a vacant slot, ten have a single vote and ten have two assigned annotators awaiting submission. These counts describe current work. A published release keeps its own membership.
+\subsection{Managing datasets and project roles}
+A manager maintains the dataset catalog. An administrator assigns roles within a selected project. Before removing the last active manager, assign a replacement and verify that the new manager can access the project.
+\shot{0.86}{10_admin.png}{The Accounts page shows each user's role in the selected project. The administrator must assign another active manager before removing the last one.}
+\clearpage
+\subsection{Tracing a release change}
+The comparison in Section~9 shows which images changed between releases. The audit log explains how those changes happened. Each event identifies an actor or a system action and the affected record.
+\shot{0.99}{11_audit_history.png}{Audit events for dataset 1, newest first. Reading from the bottom up gives the order of operations for each image.}
+\subsubsection{Reconstructing the three differences}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+\textbf{Image} & \textbf{Recorded events} & \textbf{Effect on the second release}\\
+\midrule
+2 & A reviewer reopened the approval and recorded a corrected decision. & The image remains in the release with revision 2. The first release still selects revision 1.\\
+4 & A reviewer reopened the image for inspection. & The open case excludes the image from the second release until a reviewer resolves it.\\
+400 & Two annotators submitted matching votes. The system approved the pair. & The new approval makes the image eligible for the second release.\\
+\bottomrule
+\end{tabularx}
+\par\medskip
+One addition offsets one removal. Counting rows would miss both changes and the correction. Comparing the selected revisions by image identifies all three.
+\end{document}

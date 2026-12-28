@@ -1,0 +1,26 @@
+\subsection{From requirements to evidence}
+A test name identifies a check to reproduce. The counts in Section 9.2 apply only to the recorded runs. The \href{\repo/blob/main/docs/verification/test-plan.md}{verification plan} lists the commands, prerequisites and outstanding checks.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+ID & Implementation & Observable result or check \\
+\midrule
+FR01 & Account and membership updates & Revoking access blocks subsequent requests. A sole manager cannot be removed (A01, A02).\\
+FR02 & Project and label catalog & Search and sort respect project scope. A manager cannot publish an archived dataset (A05).\\
+FR03 & Assignment history and slot indexes & A cancellation racing a vote has one winner. The earlier attempt remains visible (D02).\\
+FR04 & Assignment owner and annotation key & An unrelated user cannot submit. Each assignment accepts one vote.\\
+FR05 & Image lock and routing & Matching votes with sampling disabled yield one revision (D01). Forced audit opens a case.\\
+FR06 & Review resolution & Concurrent decisions leave one winning label and reason (D03, pending integrated run).\\
+FR07 & Reference exclusion & Reviewed has 363 approvals. Both exports contain 323 items and zero references.\\
+FR08 & Append-only decisions & Image 2 selects revision 2 in V2. V1 still selects revision 1.\\
+FR09 & Version seal and digest & A failed publication leaves no partial version. A later export reproduces V1 (D05, D06).\\
+FR10 & DailyProjectApproval and API windows & Two projects and three granularities give six comparisons. Corrections do not increment initial approvals (A06 and history fixture).\\
+\bottomrule
+\end{tabularx}
+\tabcap{Selected acceptance criteria for the ten functional requirements.}
+\end{center}
+\subsection{What the checks establish}
+The composite foreign key on a version item ties a revision to its dataset and image. A separate publisher query excludes reference images and unresolved cases. A valid foreign key alone cannot guarantee this selection. The release query in Section 9.1 checks the resulting rows independently.
+
+The published grant capture predates the narrower publisher permissions. Confirm the two allowed account columns on a fresh installation. A successful race test covers the observed execution order only. Repeated trials and explicit checks of the failing constraint would provide stronger evidence.
