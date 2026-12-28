@@ -269,13 +269,13 @@ See [task division](docs/design.md#task-division) for individual responsibilitie
 
 ## Project Timeline & Deadlines
 
-| Dates (2026) | Activity or deliverable |
+| Dates (2026–2027) | Activity or deliverable |
 | --- | --- |
 | 7–13 December | Register the team, select the project topic and publish the proposal on GitHub. |
 | 14–18 December | Review other teams’ proposals and provide peer feedback. |
-| 19–27 December | Design and implement the database, test the annotation and review workflows, and prepare the final submission and presentation. |
-| **25 December** | **Design document due** — include the ERD, SQL data definition language (DDL) statements and division of tasks. |
-| **27 December** | **Final submission and presentation slides due.** |
-| **28 December** | **Final presentation and Q&A.** |
+| 19 December 2026 – 1 January 2027 | Design and implement the database, test annotation and review workflows, and prepare the report, slides and demo. |
+| **28 December 2026, 23:59** | **Design document due** with the ERD, SQL DDL and division of tasks. |
+| **1 January 2027, 23:59** | **Final project and presentation slides due.** |
+| **4 and 8 January 2027** | **Final presentations and Q&A.** Each group presents in one session. The teaching team will announce group assignments and the speaking order. |
 
 **Demo goal.** Publish V1, correct a shared labeling error and publish V2. Show that the comparison identifies the corrected image and that exporting V1 again produces the original CSV checksum.
