@@ -138,6 +138,26 @@ class ApiTests(unittest.TestCase):
                  json={"first_annotator": 2, "second_annotator": 3})
         return [self.api(user, "GET", self.dataset + "/tasks")[0]["assignment_id"] for user in ("alice", "bao")]
 
+    def test_publisher_account_scope(self):
+        from backend.db import connect
+        from mysql.connector import Error
+
+        if os.environ["LF_PUBLISHER_USER"] == os.environ["LF_DB_USER"]:
+            self.skipTest("Shared test account cannot establish publisher isolation")
+        with connect("PUBLISHER") as db, db.cursor() as cur:
+            cur.execute("SELECT VERSION()")
+            version = cur.fetchone()[0]
+            cur.execute("SELECT user_id, is_active FROM AppUser LIMIT 0")
+            cur.fetchall()
+            denied = []
+            for column in ("email", "password_hash", "password_iv", "is_admin"):
+                with self.assertRaises(Error) as error:
+                    cur.execute(f"SELECT {column} FROM AppUser LIMIT 0")
+                self.assertIn(error.exception.errno, (1142, 1143))
+                denied.append(f"{column}={error.exception.errno}")
+            print(f"MySQL {version} publisher AppUser: allowed user_id,is_active | denied "
+                  + ",".join(denied), flush=True)
+
     def test_account_revocation_and_catalog_scope(self):
         self.api("alice", "GET", "/users", 403)
         self.api("alice", "POST", self.project + "/datasets", 403, json={"name": "Forbidden"})

@@ -13,7 +13,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full", action="store_true", help="include MySQL/API tests and production build")
     parser.add_argument("--live", type=Path, metavar="ACCOUNTS", help="also check the running demo via Vite (requires --full)")
+    parser.add_argument("--race-rounds", type=int, default=20, help="trials per race in full mode")
     args = parser.parse_args()
+    if args.race_rounds < 1:
+        parser.error("--race-rounds must be positive")
     env = os.environ.copy()
     env.pop("LF_DEMO_ACCOUNTS", None)
     if args.live:
@@ -21,6 +24,7 @@ def main():
             parser.error("--live requires --full and a readable demo accounts file")
         env["LF_DEMO_ACCOUNTS"] = str(args.live.resolve())
     if args.full:
+        env["LF_RACE_ROUNDS"] = str(args.race_rounds)
         if not all(env.get(k) for k in ("LF_TEST_HOST", "LF_TEST_USER")):
             parser.error("set LF_TEST_HOST and LF_TEST_USER for a disposable MySQL instance")
     else:

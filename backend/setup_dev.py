@@ -93,6 +93,10 @@ def provision_users(cursor, database: str, config: dict[str, str]) -> None:
     wf_user = validate_ident(config["LF_WORKFLOW_USER"], "LF_WORKFLOW_USER")
     pub_user = validate_ident(config["LF_PUBLISHER_USER"], "LF_PUBLISHER_USER")
 
+    # Reusing an account would combine its grants and overwrite its password.
+    if len({db_user, wf_user, pub_user}) != 3:
+        raise ValueError("Use distinct database, workflow and publisher accounts")
+
     accounts = (
         (db_user, config["LF_DB_PASSWORD"]),
         (wf_user, config["LF_WORKFLOW_PASSWORD"]),

@@ -4,9 +4,11 @@ import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
-from pathlib import Path
+from functools import wraps
+from threading import Barrier
 from unittest.mock import patch
-from uuid import uuid4
+
+from tests.mysql_fixture import MySQLFixture
 
 from backend.releases import Change, Decision, compare_versions, export_version, publish_version, serialize_csv
 
@@ -27,93 +29,23 @@ class CsvTests(unittest.TestCase):
         self.assertEqual(serialize_csv(7, rows), expected)
 
 
-@unittest.skipUnless(os.getenv("LF_TEST_HOST"), "Set LF_TEST_HOST to run MySQL integration tests")
-class DatabaseTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        import mysql.connector
+def repeat_race(test):
+    """Every trial after the first uses a new dataset in the isolated schema."""
+    @wraps(test)
+    def run(self):
+        rounds = int(os.environ.get("LF_RACE_ROUNDS", "1"))
+        if rounds < 1:
+            raise ValueError("LF_RACE_ROUNDS must be positive")
+        for trial in range(1, rounds + 1):
+            if trial > 1:
+                self.new_dataset()
+            with self.subTest(trial=trial):
+                test(self)
+        print(f"{test.__name__}: {rounds} trials attempted", flush=True)
+    return run
 
-        cls.driver = mysql.connector
-        cls.config = dict(
-            host=os.environ["LF_TEST_HOST"],
-            port=int(os.getenv("LF_TEST_PORT", "3306")),
-            user=os.environ["LF_TEST_USER"],
-            password=os.getenv("LF_TEST_PASSWORD", ""),
-            charset="utf8mb4",
-            autocommit=True,
-        )
-        cls.db = cls.driver.connect(**cls.config)
-        cls.addClassCleanup(cls.db.close)
-        cls.cursor = cls.db.cursor()
-        cls.addClassCleanup(cls.cursor.close)
-        database = "lf_test_" + uuid4().hex
-        cls.cursor.execute(f"CREATE DATABASE {database}")
-        cls.addClassCleanup(cls.cursor.execute, f"DROP DATABASE {database}")
-        cls.config["database"] = database
-        cls.db.database = database
-        schema = Path(__file__).resolve().parents[1] / "database" / "schema.sql"
-        cls.cursor.execute(schema.read_text(encoding="utf-8"))
-        while cls.cursor.nextset():
-            pass
-        cls.cursor.execute("""
-            INSERT INTO AppUser (email,password_hash) VALUES
-            ('manager@example.com','x'),('a@example.com','x'),('b@example.com','x'),('review@example.com','x')
-        """)
-        cls.cursor.execute("INSERT INTO Project (name,audit_rate) VALUES ('A',0),('B',0)")
-        cls.cursor.execute("""
-            INSERT INTO ProjectMember VALUES
-            (1,1,'MANAGER'),(1,2,'ANNOTATOR'),(1,3,'ANNOTATOR'),(1,4,'REVIEWER')
-        """)
-        cls.cursor.execute("""
-            INSERT INTO Label (project_id,label_name) VALUES
-            (1,'No parking'),(2,'No parking'),(1,'No stopping')
-        """)
 
-    def setUp(self):
-        self.cursor.execute("INSERT INTO Dataset (project_id,name) VALUES (1,'Signs')")
-        self.dataset = self.cursor.lastrowid
-        self.add_image()
-
-    def add_image(self):
-        self.cursor.execute(
-            "INSERT INTO Image (dataset_id,file_path,file_sha256) VALUES (%s,'sign.png',%s)",
-            (self.dataset, bytes(range(32))),
-        )
-
-    def assign(self):
-        self.cursor.execute("""
-            INSERT INTO Assignment (dataset_id,image_no,slot_no,annotator_id,assigned_by)
-            VALUES (%s,1,1,2,1),(%s,1,2,3,1)
-        """, (self.dataset, self.dataset))
-        self.cursor.execute(
-            "SELECT assignment_id FROM Assignment WHERE dataset_id=%s ORDER BY slot_no",
-            (self.dataset,),
-        )
-        return self.cursor.fetchall()
-
-    def approve(self):
-        self.cursor.executemany(
-            "INSERT INTO Annotation (assignment_id,label_id) VALUES (%s,1)", self.assign()
-        )
-        self.cursor.execute(
-            "INSERT INTO LabelRevision (dataset_id,image_no,label_id) VALUES (%s,1,1)",
-            (self.dataset,),
-        )
-
-    def open_case(self, case_type):
-        self.cursor.execute("""
-            INSERT INTO ReviewCase (dataset_id,image_no,case_type) VALUES (%s,1,%s)
-        """, (self.dataset, case_type))
-
-    def resolve(self, label_id):
-        self.cursor.execute("""
-            UPDATE ReviewCase SET reviewer_id=4,resolved_at=UTC_TIMESTAMP(6),decision_reason='Verified sign'
-            WHERE dataset_id=%s AND image_no=1 AND case_no=1
-        """, (self.dataset,))
-        self.cursor.execute("""
-            INSERT INTO LabelRevision (dataset_id,image_no,label_id,case_no) VALUES (%s,1,%s,1)
-        """, (self.dataset, label_id))
-
+class DatabaseTests(MySQLFixture):
     def test_review_queue_index(self):
         self.cursor.execute("""
             SELECT COLUMN_NAME FROM information_schema.STATISTICS
@@ -301,9 +233,13 @@ class DatabaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 export_version(self.db, self.dataset, first, 1)
 
+    @repeat_race
     def test_concurrent_publication(self):
+        ready = Barrier(2)
+
         def publish():
             with self.driver.connect(**self.config) as connection:
+                ready.wait(timeout=10)
                 return publish_version(connection, self.dataset, 1)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -380,7 +316,6 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.cursor.fetchall(), [(2,)])
 
     def race(self, *calls):
-        from threading import Barrier
         barrier = Barrier(len(calls))
 
         def worker(call):
@@ -390,13 +325,19 @@ class DatabaseTests(unittest.TestCase):
                     self.workflow(*call, db=conn)
                     return True
                 except self.driver.Error as exc:
-                    if exc.sqlstate != '45000':
+                    rejection = {
+                        "submit_annotation": "Expected own live assignment",
+                        "cancel_assignment": "Only a pending assignment can be cancelled",
+                        "resolve_review": "Expected an open review",
+                    }
+                    if exc.sqlstate != "45000" or exc.msg != rejection[call[0]]:
                         raise
                     return False
 
         with ThreadPoolExecutor(len(calls)) as pool:
             return list(pool.map(worker, calls))
 
+    @repeat_race
     def test_simultaneous_submissions(self):
         a, b = self.pair_ids()
         self.assertTrue(all(self.race(("submit_annotation", 2, a, 1), ("submit_annotation", 3, b, 1))))
@@ -404,6 +345,7 @@ class DatabaseTests(unittest.TestCase):
         self.cursor.execute("SELECT revision_no FROM LabelRevision WHERE dataset_id=%s", (self.dataset,))
         self.assertEqual(self.cursor.fetchall(), [(1,)])
 
+    @repeat_race
     def test_competing_review_decisions(self):
         a, b = self.pair_ids()
         self.workflow("submit_annotation", 2, a, 1)
@@ -421,6 +363,7 @@ class DatabaseTests(unittest.TestCase):
         expected = (1, 1, "first choice") if results[0] else (1, 3, "second choice")
         self.assertEqual(self.cursor.fetchall(), [expected])
 
+    @repeat_race
     def test_submit_cancel_race(self):
         a, _ = self.pair_ids()
         result = self.race(("submit_annotation", 2, a, 1), ("cancel_assignment", 1, a, "away"))
