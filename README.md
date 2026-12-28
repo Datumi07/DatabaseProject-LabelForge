@@ -21,7 +21,7 @@ Use MySQL 8.0.30+ with InnoDB, Python 3.10+, Node 24 and pnpm 11. Start MySQL fi
 | --- | --- |
 | Try the app without downloading photos | Follow the quick start below. |
 | Present the 400-image project | Follow step 1 below, then [import and activate the photo demo](backend/README.md#running-with-the-real-400-image-traffic-sign-demo) **instead of** step 2. Continue at step 3. |
-| Review the design | [Design document and task division](docs/design.md) · [ERD and keys](docs/erd-and-relational-schema.md) · [MySQL DDL](database/schema.sql) |
+| Review the design | [Design document (PDF)](docs/design.pdf) · [Design and task division (Markdown)](docs/design.md) · [ERD and keys](docs/erd-and-relational-schema.md) · [MySQL DDL](database/schema.sql) |
 | Prepare a design snapshot | Run `python tools/build_design.py .local/design.md` from the repository root with a fresh output name. Review the rendered Mermaid diagrams and key constraints before submission. |
 | Check data and query performance | [Team bundle checks](data/README.md#check-the-teams-400-image-demo) · [36 months of activity](data/README.md#reproduce-36-months-of-analytics) · [Review queue benchmark](benchmark/README.md) · [Integration checks](docs/verification/integration.md) |
 | Rebuild the submitted figures | [Private kit and fresh schema instructions](docs/reproduce.md) · [Integrated checks](docs/verification/final-checks.md) |
