@@ -13,6 +13,14 @@ LabelForge helps computer vision teams manage independent labeling, resolve disa
 
 The application supports **single-label image classification**. Model training, automatic prediction and bounding-box editing are outside the project scope.
 
+## What changed between releases?
+
+In the [400-image teaching demo](docs/reproduce.md), V1 and V2 each contain 359 images. Image 2 changed labels after review, image 4 left the release while its correction was open, and image 400 entered V2. Exporting V1 again produced the same CSV bytes.
+
+![Compare versions showing one changed label, one removal and one addition](docs/paper/figures/09_version_comparison.png)
+
+The public quick start below uses 12 color samples. The photo demo requires the separate teaching kit.
+
 ## Run LabelForge locally
 
 Use MySQL 8.0.30+ with InnoDB, Python 3.10+, Node 24 and pnpm 11. Start MySQL first. The commands below use Windows PowerShell and the default MySQL port 3306.
@@ -23,7 +31,7 @@ Use MySQL 8.0.30+ with InnoDB, Python 3.10+, Node 24 and pnpm 11. Start MySQL fi
 | Present the 400-image project | Follow step 1 below, then [import and activate the photo demo](backend/README.md#running-with-the-real-400-image-traffic-sign-demo) **instead of** step 2. Continue at step 3. |
 | Review the design | [Design document (PDF)](docs/design.pdf) · [Design and task division (Markdown)](docs/design.md) · [ERD and keys](docs/erd-and-relational-schema.md) · [MySQL DDL](database/schema.sql) |
 | Prepare a design snapshot | Run `python tools/build_design.py .local/design.md` from the repository root with a fresh output name. Review the rendered Mermaid diagrams and key constraints before submission. |
-| Check data and query performance | [Team bundle checks](data/README.md#check-the-teams-400-image-demo) · [36 months of activity](data/README.md#reproduce-36-months-of-analytics) · [Review queue benchmark](benchmark/README.md) · [Integration checks](docs/verification/integration.md) |
+| Check data and query performance | [Team bundle checks](data/README.md#check-the-teams-400-image-demo) · [36 months of activity](data/README.md#reproduce-36-months-of-analytics) · [Benchmark run 1](benchmark/README.md) · [Run 2 used on slide 14](benchmark/final/README.md) · [Integration checks](docs/verification/integration.md) |
 | Rebuild the submitted figures | [Private kit and fresh schema instructions](docs/reproduce.md) · [Integrated checks](docs/verification/final-checks.md) |
 | Reproduce the evaluation | [Report PDF](docs/paper/report.pdf) · [LaTeX source](docs/paper/report.tex) · [Release checks](docs/reproduce.md#verify-a-release) · [Tests](#run-the-release-tests) |
 
